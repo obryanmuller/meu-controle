@@ -379,7 +379,8 @@
 
     <dialog id="dlg-juntar" aria-labelledby="t-juntar">
       <form>
-        <h2 id="t-juntar">O que fazer com o arquivo?</h2>
+        <h2 id="t-juntar">Inserir backup</h2>
+        <p id="j-resumo"></p>
         <p><b>Juntar</b> acrescenta só o que falta e não mexe no que você já lançou.</p>
         <p><b>Trocar tudo</b> apaga o que está no app e deixa só o arquivo. Vale pra todos os aparelhos.</p>
         <p class="erro" role="alert" hidden></p>
@@ -564,12 +565,12 @@
           ><button type="button" class="contorno" id="a-voltar">Voltar</button>
         </div>
         <div>
-          <p><b>Cópia dos dados</b></p>
+          <p><b>Backup</b></p>
           <p class="suave">Um arquivo com tudo, pra guardar onde quiser.</p>
         </div>
         <div class="acoes">
-          <button type="button" class="contorno" id="a-baixar">Baixar cópia</button
-          ><button type="button" class="contorno" id="a-restaurar">Restaurar cópia</button
+          <button type="button" class="contorno" id="a-baixar">Baixar backup</button
+          ><button type="button" class="contorno" id="a-restaurar">Inserir backup</button
           ><input type="file" id="a-arquivo" accept=".json,application/json" hidden />
         </div>
         <p class="erro" role="alert" hidden></p>
@@ -578,6 +579,15 @@
           ><button type="button" class="perigo" id="a-zerar">Apagar tudo</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog id="dlg-confirmar" aria-labelledby="t-confirmar" aria-describedby="c-texto">
+      <h2 id="t-confirmar"></h2>
+      <p id="c-texto"></p>
+      <div class="acoes">
+        <button type="button" class="principal" id="c-sim"></button
+        ><button type="button" class="contorno" id="c-nao"></button>
+      </div>
     </dialog>
 
     <div id="aviso" role="status" hidden>

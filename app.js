@@ -916,7 +916,7 @@
     $('lembrete').hidden = !fora && (naNuvem || dias < 14);
     $('lembrete').textContent = fora
       ? 'Seus lançamentos estão só neste aparelho. Entrar pra salvar na nuvem'
-      : `Faz ${dias} dias sem uma cópia dos seus dados. Fazer cópia agora`;
+      : `Faz ${dias} dias sem backup dos seus dados. Fazer backup agora`;
 
     const ps = parcelasAbertas(),
       metas = Object.keys(D.metas);
@@ -1218,7 +1218,37 @@
     editando = id || null;
     preencher();
     j.showModal();
+    j.dataset.antes = preenchido(j);
   }
+  const preenchido = (j) =>
+    JSON.stringify(
+      [...j.querySelectorAll('input, select, textarea')].map((c) =>
+        /checkbox|radio/.test(c.type) ? c.checked : c.value,
+      ),
+    );
+
+  // Pergunta numa janela do app. Responde 'sim', 'nao' ou '' (fechou sem escolher)
+  function perguntar({ titulo, texto, sim, nao = 'Cancelar', perigo = false, obrigatoria = false }) {
+    const j = $('dlg-confirmar');
+    $('t-confirmar').textContent = titulo;
+    $('c-texto').textContent = texto;
+    $('c-sim').textContent = sim;
+    $('c-sim').classList.toggle('apagar', perigo);
+    $('c-nao').textContent = nao;
+    j.dataset.obrigatoria = obrigatoria ? '1' : '';
+    j.returnValue = '';
+    return new Promise((responder) => {
+      $('c-sim').onclick = () => j.close('sim');
+      $('c-nao').onclick = () => j.close('nao');
+      j.oncancel = (e) => {
+        if (obrigatoria) e.preventDefault();
+      };
+      j.onclose = () => responder(j.returnValue);
+      j.showModal();
+      $('c-nao').focus();
+    });
+  }
+
   function falha(janela, texto) {
     const e = $(janela).querySelector('.erro');
     e.textContent = texto;
@@ -1735,7 +1765,7 @@
   $('a-baixar').onclick = fazerCopia;
   $('lembrete').onclick = () => (Nuvem.estado === 'entrar' ? abrirEntrar() : fazerCopia());
   function trocarTudo(d) {
-    mudar('Dados restaurados.', () => {
+    mudar('Backup inserido.', () => {
       D = d;
       delete D.novos;
     });
@@ -1778,10 +1808,27 @@
     if (!arquivo) return;
     try {
       const d = lerCopia(await arquivo.text());
-      $('dlg-ajustes').close();
-      if (!Object.keys(D.itens).length) trocarTudo(d);
-      else {
-        abrir('dlg-juntar', null, () => {});
+      const conta = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+      const resumoArquivo = [
+        conta(Object.keys(d.itens).length, 'lançamento', 'lançamentos'),
+        conta(Object.keys(d.cartoes).length, 'cartão', 'cartões'),
+        conta(Object.keys(d.dividas).length, 'dívida', 'dívidas'),
+      ].join(', ');
+      if (!Object.keys(D.itens).length) {
+        const resposta = await perguntar({
+          titulo: 'Inserir este backup?',
+          texto: `O arquivo tem ${resumoArquivo}.`,
+          sim: 'Inserir',
+        });
+        if (resposta !== 'sim') return;
+        $('dlg-ajustes').close();
+        trocarTudo(d);
+      } else {
+        $('dlg-ajustes').close();
+        abrir('dlg-juntar', null, () => {
+          $('j-resumo').textContent =
+            `O arquivo tem ${resumoArquivo}. O app tem ${conta(Object.keys(D.itens).length, 'lançamento', 'lançamentos')}.`;
+        });
         aoSalvar('dlg-juntar', () => {
           $('dlg-juntar').close();
           juntarCopia(d);
@@ -1792,22 +1839,26 @@
         };
       }
     } catch (erro) {
-      falha('dlg-ajustes', 'Esse arquivo não é uma cópia do Meu controle.');
+      falha('dlg-ajustes', 'Esse arquivo não é um backup do Meu controle.');
     } finally {
       e.target.value = '';
     }
   };
-  $('a-zerar').onclick = () => {
-    if (
-      confirm(
-        'Apagar todos os lançamentos, cartões, dívidas e metas? Se você entrou na nuvem, apaga nos outros aparelhos também.',
-      )
-    )
-      concluir('dlg-ajustes', 'Tudo apagado.', () => {
-        const tema = D.conf.tema;
-        D = vazio();
-        D.conf.tema = tema;
-      });
+  $('a-zerar').onclick = async () => {
+    const n = Object.keys(D.itens).length,
+      naNuvem = !['local', 'configurar', 'entrar'].includes(Nuvem.estado);
+    const resposta = await perguntar({
+      titulo: 'Apagar tudo?',
+      texto: `Vai apagar ${n === 1 ? '1 lançamento' : n + ' lançamentos'}, os cartões, as dívidas e as metas${naNuvem ? ', também na nuvem e nos outros aparelhos' : ''}.`,
+      sim: 'Apagar tudo',
+      perigo: true,
+    });
+    if (resposta !== 'sim') return;
+    concluir('dlg-ajustes', 'Tudo apagado.', () => {
+      const tema = D.conf.tema;
+      D = vazio();
+      D.conf.tema = tema;
+    });
   };
 
   // ── Nuvem ───────────────────────────────────────────────────
@@ -1863,12 +1914,16 @@
   $('a-entrar').onclick = abrirEntrar;
   $('a-sair').onclick = async () => {
     await Nuvem.sincronizar();
-    if (
-      Nuvem.pendente() &&
-      !confirm('Há lançamentos que ainda não subiram e vão se perder. Sair mesmo assim?')
-    )
-      return;
-    if (!confirm('Sair apaga os dados deste aparelho. Eles continuam na nuvem. Continuar?')) return;
+    const pendente = Nuvem.pendente();
+    const resposta = await perguntar({
+      titulo: 'Sair deste aparelho?',
+      texto: pendente
+        ? 'Há lançamentos que ainda não subiram pra nuvem. Se sair agora, eles se perdem.'
+        : 'Os dados saem deste aparelho e continuam na nuvem.',
+      sim: pendente ? 'Sair e perder' : 'Sair',
+      perigo: pendente,
+    });
+    if (resposta !== 'sim') return;
     try {
       await Nuvem.sair();
     } catch (e) {
@@ -1902,7 +1957,13 @@
       if (r.status !== 200) throw new Error('historico');
       const d = lerCopia(JSON.stringify(r.dados.dados));
       const texto = dia.split('-').reverse().join('/');
-      if (!confirm(`Voltar tudo pra como estava no fim de ${texto}? Vale pra todos os aparelhos.`)) return;
+      const resposta = await perguntar({
+        titulo: `Voltar pra ${texto}?`,
+        texto: 'Tudo fica como estava no fim desse dia, em todos os aparelhos. O que você lançou depois sai.',
+        sim: 'Voltar',
+        perigo: true,
+      });
+      if (resposta !== 'sim') return;
       concluir('dlg-ajustes', `Voltou pra ${texto}.`, () => {
         D = d;
       });
@@ -1931,13 +1992,17 @@
         gravar();
         desenhar();
       },
-      primeiraVez(la) {
-        const aqui = Object.keys(D.itens).length,
-          nuvem = Object.keys(la.itens).length;
-        const juntar = confirm(
-          `Este aparelho tem ${aqui} lançamentos e a nuvem tem ${nuvem}.\n\nOK: juntar os dois.\nCancelar: usar só os da nuvem.`,
-        );
-        if (juntar) return;
+      async primeiraVez(la) {
+        const conta = (d) =>
+          Object.keys(d.itens).length === 1 ? '1 lançamento' : Object.keys(d.itens).length + ' lançamentos';
+        const resposta = await perguntar({
+          titulo: 'Juntar com a nuvem?',
+          texto: `Este aparelho tem ${conta(D)} e a nuvem tem ${conta(la)}.`,
+          sim: 'Juntar os dois',
+          nao: 'Usar só a nuvem',
+          obrigatoria: true,
+        });
+        if (resposta !== 'nao') return;
         localStorage.setItem(CHAVE_ANTES, JSON.stringify(D)); // guarda, por segurança
         D = vazio();
         gravar();
@@ -1948,6 +2013,23 @@
   // ── Eventos ─────────────────────────────────────────────────
   document.querySelectorAll('[data-fechar]').forEach((b) => {
     b.onclick = () => b.closest('dialog').close();
+  });
+  // Tocar fora fecha a janela, menos se já tiver algo digitado que se perderia
+  document.querySelectorAll('dialog').forEach((j) => {
+    const fora = (e) => {
+      const r = j.getBoundingClientRect();
+      return (
+        e.target === j &&
+        (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+      );
+    };
+    let comecouFora = false;
+    j.addEventListener('pointerdown', (e) => (comecouFora = fora(e)));
+    j.addEventListener('click', (e) => {
+      if (!comecouFora || !fora(e) || j.dataset.obrigatoria) return;
+      const livre = ['dlg-ajustes', 'dlg-confirmar', 'dlg-juntar'].includes(j.id);
+      if (livre || preenchido(j) === j.dataset.antes) j.close();
+    });
   });
   const irPara = (m) => {
     mes = m;

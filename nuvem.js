@@ -76,6 +76,7 @@ window.Nuvem = (function () {
   }
 
   async function rodada() {
+    let escolheu = false; // pergunta uma vez só, mesmo se precisar tentar de novo
     for (let i = 0; i < 4; i++) {
       const r = await chamar('dados');
       if (r.status !== 200 || !r.dados) return estadoDaFalha(r);
@@ -83,7 +84,10 @@ window.Nuvem = (function () {
       let guardado = lerBase();
       if (la) {
         // Primeira vez neste aparelho, com lançamentos dos dois lados
-        if (!guardado && Object.keys(app.ler().itens).length && !igual(app.ler(), la)) app.primeiraVez(la);
+        if (!guardado && Object.keys(app.ler().itens).length && !igual(app.ler(), la) && !escolheu) {
+          await app.primeiraVez(la);
+          escolheu = true;
+        }
         guardado = lerBase();
         const junto = juntar(guardado ? guardado.base : app.vazio(), app.ler(), la);
         if (!igual(junto, app.ler())) app.aplicar(junto);

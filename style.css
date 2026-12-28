@@ -1586,3 +1586,26 @@ textarea {
   padding: 0 8px;
   font-size: 15px;
 }
+
+#dlg-confirmar {
+  width: min(400px, calc(100vw - 32px));
+}
+#dlg-confirmar .acoes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 20px;
+}
+#dlg-confirmar .acoes button {
+  padding: 0 10px;
+}
+#c-texto {
+  margin-top: 8px;
+  color: var(--suave);
+}
+#c-sim {
+  order: 2;
+}
+.apagar {
+  background: light-dark(#c91560, #ff7bad);
+  color: light-dark(#fff, #06222e);
+}
