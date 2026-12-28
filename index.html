@@ -46,141 +46,164 @@
     </nav>
 
     <div id="app">
-      <header class="topo">
-        <div class="mes">
-          <button id="ant" aria-label="Mês anterior">‹</button>
-          <h1 id="mes"></h1>
-          <button id="prox" aria-label="Próximo mês">›</button
-          ><button id="hoje" class="suave" hidden>Hoje</button>
+      <header class="faixa">
+        <div class="topo">
+          <div class="mes">
+            <button id="ant" aria-label="Mês anterior">‹</button>
+            <h1 id="mes"></h1>
+            <button id="prox" aria-label="Próximo mês">›</button
+            ><button id="hoje" class="suave" hidden>Hoje</button>
+          </div>
+          <div class="direita">
+            <button id="nuvem">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9.500a4.300 4.300 0 0 1-.5 8.500z" />
+                <path class="n-ok" d="M9.500 13.500l2 2 3.500-3.500" />
+                <path class="n-sobe" d="M12 16v-4.500M10 13.300l2-2 2 2" />
+                <path class="n-fora" d="M4 4l16 16" /></svg
+              ><span id="nuvem-texto"></span></button
+            ><button class="contorno quadrado" id="ajustes" aria-label="Ajustes">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+                <circle cx="15" cy="7" r="2" />
+                <circle cx="9" cy="17" r="2" />
+              </svg>
+            </button>
+          </div>
         </div>
-        <div class="direita">
-          <button id="nuvem"><i></i><span id="nuvem-texto"></span></button
-          ><button class="contorno quadrado" id="ajustes" aria-label="Ajustes">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
-              <circle cx="15" cy="7" r="2" />
-              <circle cx="9" cy="17" r="2" />
-            </svg>
-          </button>
-        </div>
-      </header>
-
-      <form id="rapido" autocomplete="off">
-        <div class="rlinha">
-          <input
-            id="rtexto"
-            aria-label="Lançamento rápido"
-            placeholder="mercado 85,90"
-            enterkeyhint="done"
-          /><select id="rciclo" aria-label="Usa qual pagamento"></select
-          ><button class="principal">Lançar</button>
-        </div>
-        <p id="rprevia" class="suave" aria-live="polite"></p>
-        <button type="button" class="link" id="completo">Lançar com mais detalhes</button>
-      </form>
-
-      <section id="painel" class="tela">
-        <button id="atras" hidden></button><button id="lembrete" hidden></button>
-        <div class="heroi">
-          <p id="rotulo-sobra">Sobra no mês</p>
-          <p class="numero num" id="sobra"></p>
+        <p id="d-rotulo"></p>
+        <p class="numero num" id="d-valor"></p>
+        <p id="d-sub"></p>
+        <div id="d-painel">
           <div class="divisao" id="divisao" aria-hidden="true"></div>
           <div class="legenda-heroi">
-            <div>Entrou<b class="num" id="entrou"></b></div>
-            <div><i class="cor-pago"></i>Já pago<b class="num" id="pago"></b></div>
-            <div><i class="cor-falta"></i>Falta pagar<b class="num" id="falta"></b></div>
-            <div>Vai para fixos<b class="num" id="fixos"></b></div>
+            <div><span>Entrou</span><b class="num" id="entrou"></b></div>
+            <div>
+              <span><i class="cor-pago"></i>Já pago</span><b class="num" id="pago"></b>
+            </div>
+            <div>
+              <span><i class="cor-falta"></i>Falta pagar</span><b class="num" id="falta"></b>
+            </div>
+            <div><span>Vai para fixos</span><b class="num" id="fixos"></b></div>
           </div>
         </div>
-        <div class="resumos" id="resumos"></div>
-        <div class="grade">
-          <div class="cartao">
-            <div class="cab">
-              <h2>Contas a pagar</h2>
-              <span class="suave" id="qtd-abertas"></span>
-            </div>
-            <div id="abertas"></div>
+      </header>
+      <div class="miolo">
+        <form id="rapido" autocomplete="off">
+          <div class="rlinha">
+            <input
+              id="rtexto"
+              aria-label="Lançamento rápido"
+              placeholder="mercado 85,90"
+              enterkeyhint="done"
+            /><select id="rciclo" aria-label="Usa qual pagamento"></select
+            ><button class="principal">Lançar</button>
           </div>
-          <div class="cartao">
-            <h2>Para onde foi o dinheiro</h2>
-            <div id="categorias"></div>
+          <div class="rpe">
+            <p id="rprevia" class="suave" aria-live="polite"></p>
+            <button type="button" class="link" id="completo">Lançar com mais detalhes</button>
           </div>
-          <div class="cartao larga">
-            <div class="cab">
-              <h2>Entradas e saídas</h2>
-              <div class="legenda">
-                <span><i class="cor-entrada"></i>Entradas</span><span><i class="cor-saida"></i>Saídas</span>
+        </form>
+
+        <section id="painel" class="tela">
+          <button id="atras" hidden></button><button id="lembrete" hidden></button>
+          <div class="resumos" id="resumos"></div>
+          <div class="grade">
+            <div class="cartao">
+              <div class="cab">
+                <h2>Contas a pagar</h2>
+                <span class="suave" id="qtd-abertas"></span>
               </div>
+              <div id="abertas"></div>
+              <button class="link" id="ver-abertas" hidden></button>
             </div>
-            <div class="fluxo" id="fluxo"></div>
-            <p class="suave nota">
-              O valor embaixo de cada mês é a sobra. Os meses futuros contam só o que já está lançado.
-            </p>
-            <details>
-              <summary>Ver 12 meses em tabela</summary>
-              <table id="tabela"></table>
-            </details>
+            <div class="cartao">
+              <h2>Para onde foi o dinheiro</h2>
+              <div id="categorias"></div>
+            </div>
+            <div class="cartao larga">
+              <div class="cab">
+                <h2>Entradas e saídas</h2>
+                <div class="legenda">
+                  <span><i class="cor-entrada"></i>Entradas</span><span><i class="cor-saida"></i>Saídas</span>
+                </div>
+              </div>
+              <div class="fluxo" id="fluxo"></div>
+              <p class="suave nota">
+                O valor embaixo de cada mês é a sobra. Os meses futuros contam só o que já está lançado.
+              </p>
+              <details>
+                <summary>Ver 12 meses em tabela</summary>
+                <table id="tabela"></table>
+              </details>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section id="contas" class="tela" hidden>
-        <div class="filtros">
-          <input id="busca" type="search" placeholder="Buscar" aria-label="Buscar conta" /><select
-            id="filtro-cat"
-            aria-label="Filtrar por categoria"
-          ></select>
-        </div>
-        <div class="grade" id="ciclos"></div>
-      </section>
+        <section id="contas" class="tela" hidden>
+          <div class="filtros">
+            <input id="busca" type="search" placeholder="Buscar" aria-label="Buscar conta" /><select
+              id="filtro-cat"
+              aria-label="Filtrar por categoria"
+            ></select>
+          </div>
+          <div id="abas" role="tablist" aria-label="Pagamento"></div>
+          <div class="grade" id="ciclos"></div>
+        </section>
 
-      <section id="cartoes" class="tela" hidden>
-        <div class="cab titulo">
-          <div>
-            <h2>Faturas do mês: <span class="num" id="total-faturas"></span></h2>
-            <p class="suave">Só quer controlar o total? Informe o valor da fatura e pronto.</p>
+        <section id="cartoes" class="tela" hidden>
+          <div class="cab titulo">
+            <h2>Seus cartões</h2>
+            <button class="contorno com-icone" id="novo-cartao">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12" /></svg>Cartão
+            </button>
           </div>
-          <button class="contorno" id="novo-cartao">+ Cartão</button>
-        </div>
-        <div class="grade" id="lista-cartoes"></div>
-      </section>
+          <div class="grade" id="lista-cartoes"></div>
+        </section>
 
-      <section id="dividas" class="tela" hidden>
-        <div class="cab titulo">
-          <div>
-            <h2>Parcelas em aberto: <span class="num" id="total-parcelas"></span></h2>
-            <p class="suave" id="fim-parcelas"></p>
+        <section id="dividas" class="tela" hidden>
+          <div class="cab titulo">
+            <div>
+              <h2>Parcelas</h2>
+              <p class="suave" id="fim-parcelas"></p>
+            </div>
           </div>
-        </div>
-        <div class="grade" id="parcelas"></div>
-        <div class="cab titulo">
-          <div>
-            <h2>Devo aos amigos: <span class="num" id="total-amigos"></span></h2>
-            <p class="suave">Fica fora da sobra do mês.</p>
+          <div class="lista" id="parcelas"></div>
+          <div class="cab titulo">
+            <div>
+              <h2>Amigos</h2>
+              <p class="suave" id="total-amigos"></p>
+            </div>
+            <button class="contorno com-icone" id="nova-divida">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12" /></svg>Dívida
+            </button>
           </div>
-          <button class="contorno" id="nova-divida">+ Dívida</button>
-        </div>
-        <div class="grade" id="amigos"></div>
-      </section>
+          <div class="grade" id="amigos"></div>
+        </section>
 
-      <section id="planos" class="tela" hidden>
-        <div class="cab titulo">
-          <div>
-            <h2>Metas e cofre</h2>
-            <p class="suave">O que você guarda entra como saída do mês, na categoria Reserva.</p>
+        <section id="planos" class="tela" hidden>
+          <div class="cab titulo">
+            <div>
+              <h2>Metas</h2>
+              <p class="suave">O que você guarda conta como saída do mês.</p>
+            </div>
+            <button class="contorno com-icone" id="nova-meta">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12" /></svg>Meta
+            </button>
           </div>
-          <button class="contorno" id="nova-meta">+ Meta</button>
-        </div>
-        <div class="grade" id="metas"></div>
-        <div class="cab titulo">
-          <div>
-            <h2>Limites por categoria</h2>
-            <p class="suave">Quanto você quer gastar no máximo por mês.</p>
+          <div class="grade" id="metas"></div>
+          <div class="cab titulo">
+            <div>
+              <h2>Limites do mês</h2>
+              <p class="suave">Quanto quer gastar por categoria.</p>
+            </div>
+            <button class="contorno com-icone" id="novo-limite">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12" /></svg>Limite
+            </button>
           </div>
-          <button class="contorno" id="novo-limite">+ Limite</button>
-        </div>
-        <div class="grade" id="limites"></div>
-      </section>
+          <div class="lista" id="limites"></div>
+        </section>
+      </div>
     </div>
 
     <button id="mais" aria-label="Lançar">
