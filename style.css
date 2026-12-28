@@ -1609,3 +1609,23 @@ textarea {
   background: light-dark(#c91560, #ff7bad);
   color: light-dark(#fff, #06222e);
 }
+
+#q-campos {
+  display: grid;
+  gap: 12px;
+  border-top: 1px solid var(--linha);
+  padding-top: 14px;
+}
+#q-previa {
+  background: var(--tom);
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 15px;
+  color: var(--suave);
+}
+#q-previa b {
+  display: block;
+  color: var(--texto);
+  font-size: 17px;
+  font-weight: 600;
+}

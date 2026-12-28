@@ -211,42 +211,52 @@
     </button>
 
     <dialog id="dlg-lancar" aria-labelledby="t-lancar">
-      <form autocomplete="off">
+      <form autocomplete="off" novalidate>
         <div class="cab">
           <h2 id="t-lancar"></h2>
           <button type="button" class="quadrado" data-fechar aria-label="Fechar">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
-        <div class="fichas" role="radiogroup" aria-label="Tipo">
-          <label class="ficha"
-            ><input type="radio" name="q-tipo" value="saida" checked /><span>Gastei</span></label
-          ><label class="ficha"
-            ><input type="radio" name="q-tipo" value="entrada" /><span>Recebi</span></label
-          >
-        </div>
         <label
-          >Valor (R$)<input
-            id="q-valor"
-            class="valorzao"
-            inputmode="decimal"
-            required
-            placeholder="0,00"
-            enterkeyhint="next"
+          >Escreva ou dite tudo de uma vez<input
+            id="q-frase"
+            maxlength="140"
+            enterkeyhint="done"
+            placeholder="30 reais no nubank lanche"
         /></label>
-        <label>O que foi<input id="q-nome" required maxlength="80" enterkeyhint="done" /></label>
-        <div class="fichas" id="q-sugestoes"></div>
-        <fieldset id="q-cx-meio">
-          <legend>Pagou com</legend>
-          <div class="fichas" id="q-meios"></div>
-        </fieldset>
-        <fieldset id="q-cx-ciclo">
-          <legend id="q-rot-ciclo"></legend>
-          <div class="fichas" id="q-ciclos"></div>
-        </fieldset>
-        <label id="q-cx-vezes">Parcelas<select id="q-vezes"></select></label>
-        <label class="opcao" id="q-cx-aberto"><input type="checkbox" id="q-aberto" />Ainda vou pagar</label>
-        <p class="suave" id="q-resumo" aria-live="polite"></p>
+        <p id="q-previa" aria-live="polite" hidden></p>
+        <div id="q-campos">
+          <div class="fichas" role="radiogroup" aria-label="Tipo">
+            <label class="ficha"
+              ><input type="radio" name="q-tipo" value="saida" checked /><span>Gastei</span></label
+            ><label class="ficha"
+              ><input type="radio" name="q-tipo" value="entrada" /><span>Recebi</span></label
+            >
+          </div>
+          <label
+            >Valor (R$)<input
+              id="q-valor"
+              class="valorzao"
+              inputmode="decimal"
+              required
+              placeholder="0,00"
+              enterkeyhint="next"
+          /></label>
+          <label>O que foi<input id="q-nome" required maxlength="80" enterkeyhint="done" /></label>
+          <div class="fichas" id="q-sugestoes"></div>
+          <fieldset id="q-cx-meio">
+            <legend>Pagou com</legend>
+            <div class="fichas" id="q-meios"></div>
+          </fieldset>
+          <fieldset id="q-cx-ciclo">
+            <legend id="q-rot-ciclo"></legend>
+            <div class="fichas" id="q-ciclos"></div>
+          </fieldset>
+          <label id="q-cx-vezes">Parcelas<select id="q-vezes"></select></label>
+          <label class="opcao" id="q-cx-aberto"><input type="checkbox" id="q-aberto" />Ainda vou pagar</label>
+          <p class="suave" id="q-resumo" aria-live="polite"></p>
+        </div>
         <div class="links">
           <button type="button" class="link" id="q-detalhes">Mais detalhes</button
           ><button type="button" class="link" id="q-lista">Colar lista da fatura</button>

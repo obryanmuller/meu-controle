@@ -506,7 +506,7 @@
 
   // "mercado 85,90", "tenis 300 3x nubank", "airfryer 40 8/11", "netflix 40 todo mes", "recebi 200 freela"
   function interpretar(texto) {
-    let s = texto.trim();
+    let s = texto.replace(/,(?!\d)/g, ' ').trim(); // vírgula só vale dentro de número
     const tira = (re) => {
       const m = simples(s).match(re);
       if (m) s = s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length);
@@ -514,6 +514,7 @@
     };
     const r = { tipo: 'saida', rep: 'unica', ciclo: $('rciclo').value };
     const seguro = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    tira(/^(gastei|paguei|comprei|lancar?|adicionar?|colocar?|mandar?|botar?)\b/);
     const pagamento = tira(/\b(?:no|do|pelo)\s+(adiantamento|salario|va|vale)\b/) || tira(/\b(va)\b/);
     if (pagamento) r.ciclo = pagamento[1].startsWith('va') ? 'va' : pagamento[1];
     if (tira(/^(\+|recebi\b|ganhei\b)/)) r.tipo = 'entrada';
@@ -524,7 +525,7 @@
         if (
           tira(
             new RegExp(
-              '(?:\\b(?:no|do)\\s+)?(?:\\bcartao\\s+)?(?<![a-z0-9])' +
+              '(?:\\b(?:no|do|na|pelo)\\s+)?(?:\\bcartao\\s+)?(?:\\bd[oa]\\s+)?(?<![a-z0-9])' +
                 seguro(simples(c.nome)) +
                 '(?![a-z0-9])',
             ),
@@ -544,8 +545,11 @@
       r.parcela = 1;
       r.total = +cada[1];
     } else {
-      const numeros = [...simples(s).matchAll(/(?:r\$\s*)?(?<![a-z0-9])\d[\d.]*(?:,\d{1,2})?(?![a-z0-9])/g)],
-        n = numeros.pop();
+      const numeros = [...simples(s).matchAll(/(?:r\$\s*)?(?<![a-z0-9])\d[\d.]*(?:,\d{1,2})?(?![a-z0-9])/g)];
+      // Com mais de um número, vale o que tem R$ ou "reais", depois o que tem centavos, depois o último
+      const ehDinheiro = (m) =>
+        m[0].startsWith('r$') || /^\s*(reais|reias|real|conto)/.test(simples(s).slice(m.index + m[0].length));
+      const n = numeros.find(ehDinheiro) || numeros.filter((m) => m[0].includes(',')).pop() || numeros.pop();
       if (!n) return { erro: s ? 'Falta o valor. Exemplo: mercado 85,90' : '' };
       s = s.slice(0, n.index) + ' ' + s.slice(n.index + n[0].length);
       r.valor = centavos(n[0].replace(/^r\$/, ''));
@@ -563,6 +567,8 @@
       r.rep = r.total > 1 ? 'parcela' : 'unica';
     }
     if (ehFatura && r.cartao) return { fatura: true, cartao: r.cartao, valor: r.valor };
+    tira(/\b(reais|reias|real|contos?)\b/);
+    tira(/\b(no|em|com)\s+(pix|dinheiro|debito|credito)\b/);
     s = s
       .replace(/\s+/g, ' ')
       .replace(/^\s*(de|da|do|com|em|no|na)\s+/i, '')
@@ -585,23 +591,12 @@
     return r;
   }
 
-  function previa() {
-    const texto = $('rtexto').value.trim(),
-      alvo = $('rprevia');
-    if (!texto) {
-      alvo.textContent =
-        'Também entende: tênis 300 3x nubank, airfryer 40 8/11, internet 100 todo mês, recebi 200 freela.';
-      return;
-    }
+  // O que o app entendeu da frase, já em HTML
+  function previaDe(texto) {
     const r = interpretar(texto);
-    if (r.erro !== undefined) {
-      alvo.textContent = r.erro;
-      return;
-    }
-    if (r.fatura) {
-      alvo.innerHTML = `<b>Fatura ${esc(D.cartoes[r.cartao].nome)}</b> de ${mesAno(mes)}, total de <b>${brl(r.valor)}</b>`;
-      return;
-    }
+    if (r.erro !== undefined) return esc(r.erro);
+    if (r.fatura)
+      return `<b>Fatura ${esc(D.cartoes[r.cartao].nome)}</b> de ${mesAno(mes)}, total de <b>${brl(r.valor)}</b>`;
     const p = [];
     if (r.rep === 'parcela') p.push(`parcela ${r.parcela} de ${r.total}`);
     if (r.rep === 'mensal') p.push('todo mês');
@@ -609,7 +604,15 @@
     p.push(r.cartao ? `${D.cartoes[r.cartao].nome}, fatura de ${mesAno(r.mes)}` : CICLOS[r.ciclo]);
     if (r.tipo !== 'entrada' && !r.cartao) p.push(r.pago ? 'já pago' : 'a pagar');
     if (r.cartao && fatura(r.cartao, r.mes).resto >= r.valor) p.push('já dentro do total informado');
-    alvo.innerHTML = `<b>${esc(r.nome)}, ${brl(r.valor)}</b> ${esc(p.join(' · '))}`;
+    return `<b>${esc(r.nome)}, ${brl(r.valor)}</b> ${esc(p.join(' · '))}`;
+  }
+
+  function previa() {
+    const texto = $('rtexto').value.trim();
+    if (texto) $('rprevia').innerHTML = previaDe(texto);
+    else
+      $('rprevia').textContent =
+        'Também entende: tênis 300 3x nubank, airfryer 40 8/11, internet 100 todo mês, recebi 200 freela.';
   }
 
   // Grava um lançamento já interpretado, venha ele do texto ou da janela do celular
@@ -643,21 +646,26 @@
     return { valor, primeira: total - valor * (vezes - 1), parcela: 1, total: vezes };
   }
 
-  function lancarRapido() {
-    const r = interpretar($('rtexto').value);
-    if (r.erro !== undefined) {
-      $('rprevia').textContent = r.erro || 'Escreva o que foi e o valor. Exemplo: mercado 85,90';
-      $('rtexto').focus();
-      return;
-    }
+  // Lança a frase. Devolve a mensagem de erro, ou '' se deu certo
+  function lancarFrase(texto) {
+    const r = interpretar(texto);
+    if (r.erro !== undefined) return r.erro || 'Escreva o que foi e o valor. Exemplo: mercado 85,90';
     if (r.fatura)
       mudar('Total da fatura salvo.', () => {
         const c = D.cartoes[r.cartao];
         c.faturas = Object.assign({}, c.faturas, { [mes]: r.valor });
       });
     else criar(r);
-    $('rtexto').value = '';
-    previa();
+    return '';
+  }
+
+  function lancarRapido() {
+    const erro = lancarFrase($('rtexto').value);
+    if (erro) $('rprevia').textContent = erro;
+    else {
+      $('rtexto').value = '';
+      previa();
+    }
     $('rtexto').focus();
   }
 
@@ -713,6 +721,12 @@
   }
 
   function ajustarLancar() {
+    // Com a frase preenchida, ela decide tudo: os campos somem e fica só a prévia
+    const frase = $('q-frase').value.trim();
+    $('q-campos').hidden = !!frase;
+    $('q-previa').hidden = !frase;
+    if (frase) $('q-previa').innerHTML = previaDe(frase);
+    $('dlg-lancar').querySelector('.erro').hidden = true;
     const entrada = marcado('q-tipo') === 'entrada',
       meio = marcado('q-meio'),
       noCartao = !entrada && !!D.cartoes[meio];
@@ -731,7 +745,7 @@
     $('q-resumo').textContent = texto && texto[0].toUpperCase() + texto.slice(1) + '.';
   }
 
-  function abrirLancar() {
+  function abrirLancar(nosCampos) {
     const ultimo = Object.values(D.itens)
       .filter((i) => i.tipo === 'saida' && !i.meta)
       .sort((a, b) => b.ord - a.ord)[0];
@@ -744,6 +758,7 @@
     );
     const usual = ultimo?.cartao || (ultimo?.ciclo === 'va' && 'va') || 'pix';
     abrir('dlg-lancar', null, () => {
+      $('rciclo').value = D.conf.ciclo; // a frase usa o último pagamento escolhido
       $('t-lancar').textContent = 'Lançar em ' + nomeMes(mes).toLowerCase();
       $('q-meios').innerHTML = fichas('q-meio', meios, meios.some((m) => m[0] === usual) ? usual : 'pix');
       $('q-ciclos').innerHTML = fichas(
@@ -756,17 +771,25 @@
         .join('');
       ajustarLancar();
     });
-    $('q-valor').focus();
+    $(nosCampos ? 'q-valor' : 'q-frase').focus();
   }
 
   function salvarLancar(outro) {
+    const frase = $('q-frase').value.trim();
+    if (frase) {
+      const erro = lancarFrase(frase);
+      if (erro) return falha('dlg-lancar', erro);
+      $('dlg-lancar').close();
+      if (outro) abrirLancar();
+      return;
+    }
     const r = lerLancar();
     if (!(r.valor > 0)) return falha('dlg-lancar', VALOR_RUIM);
     if (!r.nome) return falha('dlg-lancar', 'Diga o que foi.');
     r.nome = r.nome[0].toUpperCase() + r.nome.slice(1);
     $('dlg-lancar').close();
     criar(r);
-    if (outro) abrirLancar();
+    if (outro) abrirLancar(true);
   }
 
   // ── Desenho ─────────────────────────────────────────────────
@@ -2049,7 +2072,7 @@
   };
   $('rtexto').oninput = previa;
   $('rciclo').onchange = previa;
-  $('mais').onclick = abrirLancar;
+  $('mais').onclick = () => abrirLancar();
   aoSalvar('dlg-lancar', () => salvarLancar(false));
   $('q-outro').onclick = () => salvarLancar(true);
   $('dlg-lancar').addEventListener('input', ajustarLancar);
@@ -2059,13 +2082,23 @@
     abrirLista(meio);
   };
   $('q-detalhes').onclick = () => {
-    const r = lerLancar(),
-      valor = $('q-valor').value;
+    const frase = $('q-frase').value.trim(),
+      lida = frase ? interpretar(frase) : null;
+    const r = lida && lida.erro === undefined && !lida.fatura ? lida : lerLancar();
+    const valor = r === lida ? paraCampo(r.valor) : $('q-valor').value;
     $('dlg-lancar').close();
-    abrirItem(null, { tipo: marcado('q-tipo'), ciclo: r.ciclo, cartao: r.cartao });
+    abrirItem(null, { tipo: r === lida ? r.tipo : marcado('q-tipo'), ciclo: r.ciclo, cartao: r.cartao });
     $('i-valor').value = valor;
     $('i-nome').value = r.nome;
     if (r.nome && r.cat) $('i-cat').value = r.cat;
+    if (r === lida) {
+      $('i-rep').value = r.rep;
+      if (r.total) {
+        $('i-k').value = r.parcela;
+        $('i-n').value = r.total;
+      }
+      ajustarItem();
+    }
   };
   $('q-sugestoes').onclick = (e) => {
     const nome = e.target.closest('button')?.dataset.nome;
