@@ -531,11 +531,7 @@
         r.total = +andamento[2];
       }
       if (vezes) {
-        r.parcela = 1;
-        r.total = +vezes[1];
-        const base = Math.floor(r.valor / Math.max(1, r.total));
-        r.primeira = r.valor - base * (r.total - 1); // os centavos que sobram vão na primeira
-        r.valor = base;
+        Object.assign(r, dividir(r.valor, +vezes[1]));
       }
     }
     if (!(r.valor > 0)) return { erro: 'Confira o valor.' };
@@ -593,6 +589,37 @@
     alvo.innerHTML = `<b>${esc(r.nome)}, ${brl(r.valor)}</b> ${esc(p.join(' · '))}`;
   }
 
+  // Grava um lançamento já interpretado, venha ele do texto ou da janela do celular
+  function criar(r) {
+    mudar(r.mes === mes ? 'Lançado.' : `Lançado em ${mesAno(r.mes)}.`, () => {
+      const i = {
+        mes: r.mes,
+        tipo: r.tipo,
+        ciclo: r.ciclo,
+        nome: r.nome,
+        rep: r.rep,
+        desde: { [r.mes]: r.valor },
+        ord: Date.now(),
+      };
+      if (r.cat) i.cat = r.cat;
+      if (r.cartao) i.cartao = r.cartao;
+      if (r.pago) i.pagos = { [r.mes]: true };
+      if (r.rep === 'parcela') {
+        i.parcela = r.parcela;
+        i.total = r.total;
+        if (r.primeira && r.primeira !== r.valor) i.so = { [r.mes]: r.primeira };
+      }
+      D.itens[novoId()] = i;
+      if (!r.cartao && r.ciclo !== 'va') D.conf.ciclo = r.ciclo;
+    });
+  }
+
+  // Divide o total da compra; os centavos que sobram vão na primeira parcela
+  function dividir(total, vezes) {
+    const valor = Math.floor(total / Math.max(1, vezes));
+    return { valor, primeira: total - valor * (vezes - 1), parcela: 1, total: vezes };
+  }
+
   function lancarRapido() {
     const r = interpretar($('rtexto').value);
     if (r.erro !== undefined) {
@@ -605,31 +632,118 @@
         const c = D.cartoes[r.cartao];
         c.faturas = Object.assign({}, c.faturas, { [mes]: r.valor });
       });
-    else
-      mudar(r.mes === mes ? 'Lançado.' : `Lançado em ${mesAno(r.mes)}.`, () => {
-        const i = {
-          mes: r.mes,
-          tipo: r.tipo,
-          ciclo: r.ciclo,
-          nome: r.nome,
-          rep: r.rep,
-          desde: { [r.mes]: r.valor },
-          ord: Date.now(),
-        };
-        if (r.cat) i.cat = r.cat;
-        if (r.cartao) i.cartao = r.cartao;
-        if (r.pago) i.pagos = { [r.mes]: true };
-        if (r.rep === 'parcela') {
-          i.parcela = r.parcela;
-          i.total = r.total;
-          if (r.primeira && r.primeira !== r.valor) i.so = { [r.mes]: r.primeira };
-        }
-        D.itens[novoId()] = i;
-        if (!r.cartao) D.conf.ciclo = $('rciclo').value;
-      });
+    else criar(r);
     $('rtexto').value = '';
     previa();
     $('rtexto').focus();
+  }
+
+  // ── Lançar no celular ───────────────────────────────────────
+  const marcado = (nome) => document.querySelector(`input[name="${nome}"]:checked`)?.value;
+  const marcar = (nome, valor) =>
+    document.querySelectorAll(`input[name="${nome}"]`).forEach((e) => {
+      e.checked = e.value === valor;
+    });
+  const fichas = (nome, pares, valor) =>
+    pares
+      .map(
+        ([v, t]) =>
+          `<label class="ficha"><input type="radio" name="${nome}" value="${esc(v)}" ${v === valor ? 'checked' : ''}><span>${esc(t)}</span></label>`,
+      )
+      .join('');
+
+  // Os nomes que mais aparecem nos seus gastos avulsos, completados com exemplos comuns
+  function sugestoes() {
+    const vezes = {};
+    Object.values(D.itens)
+      .filter((i) => i.tipo === 'saida' && !i.meta && i.rep === 'unica')
+      .forEach((i) => {
+        const s = (vezes['_' + simples(i.nome)] = vezes['_' + simples(i.nome)] || { nome: i.nome, n: 0 });
+        s.n++;
+      });
+    const usados = Object.values(vezes)
+      .sort((a, b) => b.n - a.n)
+      .map((s) => s.nome);
+    const comuns = ['Mercado', 'Almoço', 'Uber', 'Gasolina', 'Farmácia', 'Padaria'].filter(
+      (n) => !vezes['_' + simples(n)],
+    );
+    return usados.concat(comuns).slice(0, 6);
+  }
+
+  function lerLancar() {
+    const tipo = marcado('q-tipo'),
+      meio = marcado('q-meio') || 'pix',
+      v = centavos($('q-valor').value),
+      nome = $('q-nome').value.trim();
+    const r = { tipo, nome, valor: v, rep: 'unica', mes, ciclo: marcado('q-ciclo') || D.conf.ciclo };
+    if (tipo === 'entrada') return r;
+    r.cat = adivinhar(nome);
+    if (meio === 'va') r.ciclo = 'va';
+    else if (meio !== 'pix') {
+      const c = D.cartoes[meio],
+        n = +$('q-vezes').value;
+      Object.assign(r, { cartao: meio, ciclo: c.ciclo, mes: faturaDeHoje(c) });
+      if (n > 1) Object.assign(r, { rep: 'parcela', tipo: 'fixo' }, dividir(v, n));
+    }
+    r.pago = !r.cartao && (meio === 'va' || !$('q-aberto').checked);
+    return r;
+  }
+
+  function ajustarLancar() {
+    const entrada = marcado('q-tipo') === 'entrada',
+      meio = marcado('q-meio'),
+      noCartao = !entrada && !!D.cartoes[meio];
+    $('q-cx-meio').hidden = entrada;
+    $('q-sugestoes').hidden = entrada;
+    $('q-cx-ciclo').hidden = !entrada && meio !== 'pix';
+    $('q-rot-ciclo').textContent = entrada ? 'Entra em' : 'Sai do';
+    $('q-cx-vezes').hidden = !noCartao;
+    $('q-cx-aberto').hidden = entrada || meio !== 'pix';
+    const r = lerLancar(),
+      p = [];
+    if (r.valor > 0 && r.rep === 'parcela') p.push(`${r.total}x de ${brl(r.valor)}`);
+    if (r.cartao) p.push('entra na fatura de ' + mesAno(r.mes));
+    if (r.cat && r.nome) p.push('categoria ' + CATEGORIAS[r.cat][0]);
+    const texto = p.join(', ');
+    $('q-resumo').textContent = texto && texto[0].toUpperCase() + texto.slice(1) + '.';
+  }
+
+  function abrirLancar() {
+    const ultimo = Object.values(D.itens)
+      .filter((i) => i.tipo === 'saida' && !i.meta)
+      .sort((a, b) => b.ord - a.ord)[0];
+    const temVale = Object.values(D.itens).some((i) => i.ciclo === 'va');
+    const meios = [['pix', 'Pix/dinheiro']].concat(
+      Object.entries(D.cartoes)
+        .sort((a, b) => a[1].ord - b[1].ord)
+        .map(([id, c]) => [id, c.nome]),
+      temVale ? [['va', 'V.A.']] : [],
+    );
+    const usual = ultimo?.cartao || (ultimo?.ciclo === 'va' && 'va') || 'pix';
+    abrir('dlg-lancar', null, () => {
+      $('t-lancar').textContent = 'Lançar em ' + nomeMes(mes).toLowerCase();
+      $('q-meios').innerHTML = fichas('q-meio', meios, meios.some((m) => m[0] === usual) ? usual : 'pix');
+      $('q-ciclos').innerHTML = fichas(
+        'q-ciclo',
+        Object.entries(CICLOS).filter((c) => c[0] !== 'va'),
+        D.conf.ciclo === 'va' ? 'salario' : D.conf.ciclo,
+      );
+      $('q-sugestoes').innerHTML = sugestoes()
+        .map((n) => `<button type="button" class="sugestao" data-nome="${esc(n)}">${esc(n)}</button>`)
+        .join('');
+      ajustarLancar();
+    });
+    $('q-valor').focus();
+  }
+
+  function salvarLancar(outro) {
+    const r = lerLancar();
+    if (!(r.valor > 0)) return falha('dlg-lancar', VALOR_RUIM);
+    if (!r.nome) return falha('dlg-lancar', 'Diga o que foi.');
+    r.nome = r.nome[0].toUpperCase() + r.nome.slice(1);
+    $('dlg-lancar').close();
+    criar(r);
+    if (outro) abrirLancar();
   }
 
   // ── Desenho ─────────────────────────────────────────────────
@@ -724,6 +838,13 @@
           valor += x.v;
           primeiro = primeiro || m;
         });
+    // Os dados moram só neste aparelho: lembra de copiar a cada 14 dias
+    const criados = Object.values(D.itens)
+      .map((i) => i.ord)
+      .filter((o) => o > 1e12);
+    const dias = Math.floor((Date.now() - (D.conf.copia || Math.min(Date.now(), ...criados))) / 864e5);
+    $('lembrete').hidden = dias < 14;
+    $('lembrete').textContent = `Faz ${dias} dias sem uma cópia dos seus dados. Fazer cópia agora`;
     $('atras').hidden = !qtd;
     if (qtd) {
       $('atras').textContent =
@@ -1282,14 +1403,31 @@ ${f.compras.map(linha).join('')}${f.resto ? `<div class="linha"><span class="abr
     gravar();
     desenhar();
   };
-  $('a-baixar').onclick = () => {
-    const a = document.createElement('a'),
-      h = new Date();
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(D, null, 1)], { type: 'application/json' }));
-    a.download = `meu-controle-${mesAtual()}-${String(h.getDate()).padStart(2, '0')}.json`;
+  // No celular abre o menu de compartilhar; no PC baixa o arquivo
+  async function fazerCopia() {
+    const nome = `meu-controle-${mesAtual()}-${String(new Date().getDate()).padStart(2, '0')}.json`;
+    const arquivo = new File([JSON.stringify(D, null, 1)], nome, { type: 'application/json' });
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [arquivo] })) {
+      try {
+        await navigator.share({ files: [arquivo] });
+      } catch (e) {
+        if (e.name === 'AbortError') return; // desistiu de compartilhar
+        baixar(arquivo);
+      }
+    } else baixar(arquivo);
+    D.conf.copia = Date.now();
+    gravar();
+    desenhar();
+  }
+  function baixar(arquivo) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(arquivo);
+    a.download = arquivo.name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  };
+  }
+  $('a-baixar').onclick = fazerCopia;
+  $('lembrete').onclick = fazerCopia;
   $('a-restaurar').onclick = () => $('a-arquivo').click();
   $('a-arquivo').onchange = async (e) => {
     const arquivo = e.target.files[0];
@@ -1335,6 +1473,30 @@ ${f.compras.map(linha).join('')}${f.resto ? `<div class="linha"><span class="abr
   };
   $('rtexto').oninput = previa;
   $('rciclo').onchange = previa;
+  $('mais').onclick = abrirLancar;
+  aoSalvar('dlg-lancar', () => salvarLancar(false));
+  $('q-outro').onclick = () => salvarLancar(true);
+  $('dlg-lancar').addEventListener('input', ajustarLancar);
+  $('q-detalhes').onclick = () => {
+    const r = lerLancar(),
+      valor = $('q-valor').value;
+    $('dlg-lancar').close();
+    abrirItem(null, { tipo: marcado('q-tipo'), ciclo: r.ciclo, cartao: r.cartao });
+    $('i-valor').value = valor;
+    $('i-nome').value = r.nome;
+    if (r.nome && r.cat) $('i-cat').value = r.cat;
+  };
+  $('q-sugestoes').onclick = (e) => {
+    const nome = e.target.closest('button')?.dataset.nome;
+    if (!nome) return;
+    $('q-nome').value = nome;
+    // Repete a forma de pagamento da última vez
+    const ultimo = Object.values(D.itens)
+      .filter((i) => i.nome === nome && i.tipo === 'saida')
+      .sort((a, b) => b.ord - a.ord)[0];
+    if (ultimo) marcar('q-meio', ultimo.cartao || (ultimo.ciclo === 'va' ? 'va' : 'pix'));
+    ajustarLancar();
+  };
   $('completo').onclick = () => abrirItem(null, { ciclo: $('rciclo').value });
   $('novo-cartao').onclick = () => abrirCartao();
   $('nova-divida').onclick = () => abrirDivida();
@@ -1433,7 +1595,20 @@ ${f.compras.map(linha).join('')}${f.resto ? `<div class="linha"><span class="abr
   $('i-ciclo').innerHTML = $('rciclo').innerHTML = opcoes(Object.entries(CICLOS));
   $('c-ciclo').innerHTML = $('g-ciclo').innerHTML = opcoes(semValeCiclos);
   $('m-mes').innerHTML = opcoes(MESES.map((n, i) => [String(i + 1).padStart(2, '0'), n]));
+  $('q-vezes').innerHTML = opcoes(Array.from({ length: 24 }, (_, i) => [i + 1, i ? i + 1 + 'x' : 'À vista']));
   carregar();
   $('rciclo').value = D.conf.ciclo;
   desenhar();
+
+  // Atalho do ícone: segurar o app e tocar em Lançar
+  if (location.hash === '#lancar') {
+    history.replaceState(null, '', '#painel');
+    abrirLancar();
+  }
+  // Pede ao navegador pra não apagar os dados sozinho
+  navigator.storage?.persist?.().catch(() => {});
+  // Uso sem internet (exige HTTPS ou localhost)
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Modo offline indisponível.', e));
+  }
 })();
