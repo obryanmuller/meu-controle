@@ -247,7 +247,10 @@
         <label id="q-cx-vezes">Parcelas<select id="q-vezes"></select></label>
         <label class="opcao" id="q-cx-aberto"><input type="checkbox" id="q-aberto" />Ainda vou pagar</label>
         <p class="suave" id="q-resumo" aria-live="polite"></p>
-        <button type="button" class="link" id="q-detalhes" style="justify-self: start">Mais detalhes</button>
+        <div class="links">
+          <button type="button" class="link" id="q-detalhes">Mais detalhes</button
+          ><button type="button" class="link" id="q-lista">Colar lista da fatura</button>
+        </div>
         <p class="erro" role="alert" hidden></p>
         <div class="acoes">
           <button class="principal">Salvar</button
@@ -346,6 +349,44 @@
           <button class="principal">Salvar</button
           ><button type="button" class="contorno" data-fechar>Cancelar</button
           ><button type="button" class="perigo" id="c-apagar"></button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dlg-lista" aria-labelledby="t-lista">
+      <form autocomplete="off">
+        <h2 id="t-lista">Colar lista da fatura</h2>
+        <div class="dupla">
+          <label>Cartão<select id="p-cartao"></select></label
+          ><label>Fatura de<select id="p-fatura"></select></label>
+        </div>
+        <label
+          >Uma compra por linha<textarea
+            id="p-texto"
+            rows="5"
+            placeholder="gasolina 100&#10;amortecedores 7/10 66,89&#10;meli+ 9,90 mensal"
+          ></textarea>
+        </label>
+        <p class="suave">7/10 é a parcela deste mês, com o valor de cada parcela.</p>
+        <div id="p-previa"></div>
+        <p class="erro" role="alert" hidden></p>
+        <div class="acoes">
+          <button class="principal" id="p-salvar">Lançar</button
+          ><button type="button" class="contorno" data-fechar>Cancelar</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dlg-juntar" aria-labelledby="t-juntar">
+      <form>
+        <h2 id="t-juntar">O que fazer com o arquivo?</h2>
+        <p><b>Juntar</b> acrescenta só o que falta e não mexe no que você já lançou.</p>
+        <p><b>Trocar tudo</b> apaga o que está no app e deixa só o arquivo. Vale pra todos os aparelhos.</p>
+        <p class="erro" role="alert" hidden></p>
+        <div class="acoes">
+          <button class="principal">Juntar</button
+          ><button type="button" class="contorno perigo" id="j-trocar">Trocar tudo</button
+          ><button type="button" class="contorno" data-fechar>Cancelar</button>
         </div>
       </form>
     </dialog>

@@ -31,22 +31,22 @@
     casa: [
       'Casa',
       'M4 11l8-7 8 7v9H4zM10 20v-6h4v6',
-      'aluguel condominio luz energia agua gas internet microondas airfryer geladeira movel moveis',
+      'aluguel condominio luz energia agua gas internet microondas airfryer geladeira movel moveis cadeira mesa sofa cama',
     ],
     mercado: [
       'Mercado',
       'M3 4h2l2 11h11l2-8H6M9 19h.01M16 19h.01',
-      'mercado supermercado feira acougue hortifruti atacadao assai carrefour padaria',
+      'mercado supermercado feira acougue hortifruti atacadao assai carrefour padaria costela carne',
     ],
     comida: [
       'Comer fora',
       'M7 3v18M4 3v5a3 3 0 006 0V3M17 21V3c-3 2-3 7 0 10',
-      'ifood restaurante lanche pizza hamburguer almoco janta cafe bar cerveja',
+      'ifood restaurante lanche pizza hamburguer lanches almoco janta pastel sorvete acai cafe bar cerveja',
     ],
     transporte: [
-      'Transporte',
+      'Carro e transporte',
       'M4 16v-4l2-6h12l2 6v4zM4 12h16M7 19v-3M17 19v-3',
-      'uber 99 gasolina combustivel onibus metro estacionamento pedagio ipva oficina',
+      'uber 99 gasolina combustivel onibus metro estacionamento pedagio ipva oficina tag amortecedor amortecedores pneu pneus etanol alcool posto lavagem',
     ],
     saude: [
       'Saúde',
@@ -56,24 +56,34 @@
     roupas: [
       'Roupas',
       'M8 4L3 8l3 3 1-1v10h10V10l1 1 3-3-5-4a4 4 0 01-8 0z',
-      'renner cea riachuelo zara shein roupa camisa tenis sapato calca',
+      'pernambucanas pernanbucanas caedu marisa blusa vestido bermuda renner cea riachuelo zara shein roupa camisa tenis sapato calca',
     ],
     lazer: [
       'Lazer e viagem',
       'M3 14l18-9-6 15-3-7zM12 13l9-8',
-      'airbnb hotel viagem passagem cinema show jogo steam praia festa',
+      'airbnb hotel viagem passagem cinema show jogo steam praia thermas parque urso brinquedo fliperama',
     ],
     assinaturas: [
       'Assinaturas',
       'M4 5h16v11H4zM9 20h6M11 8l4 2.5-4 2.5z',
-      'netflix spotify chatgpt claude prime disney max youtube icloud celular assinatura',
+      'netflix spotify chatgpt claude prime disney max youtube icloud meli celular assinatura',
     ],
     educacao: [
       'Educação',
       'M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5',
       'curso faculdade livro escola mensalidade',
     ],
-    cartao: ['Cartão de crédito', 'M3 6h18v12H3zM3 10h18', ''],
+    presentes: [
+      'Presentes e festas',
+      'M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-5 0-5-4-2.500-4S12 7 12 7zM12 7c5 0 5-4 2.500-4S12 7 12 7z',
+      'presente presentes aniversario batizado casamento secreto festa natal flores',
+    ],
+    compras: [
+      'Compras e eletrônicos',
+      'M5 8h14l1 12H4zM8.500 8a3.500 3.500 0 017 0',
+      'camera fone celular notebook monitor teclado mouse olx amazon shopee aliexpress magalu',
+    ],
+    cartao: ['Cartão sem detalhe', 'M3 6h18v12H3zM3 10h18', ''],
     credito: [
       'Empréstimo e acordo',
       'M4 9l8-5 8 5zM6 9v8M12 9v8M18 9v8M4 20h16',
@@ -139,6 +149,9 @@
   let D = vazio();
   let mes = mesAtual();
   let cicloVisto = ''; // aba aberta em Contas, no celular
+  let catAberta = ''; // categoria aberta no painel
+  let verTodas = false; // em Cartões: compras uma a uma, em vez de por categoria
+  const gruposAbertos = new Set(); // categorias abertas em cada cartão
   let todasAbertas = false; // lista inteira de contas a pagar no painel
   let anterior = null; // cópia para o Desfazer
   let relogio;
@@ -481,11 +494,13 @@
       .filter((i) => i.cat && simples(i.nome).trim() === n)
       .pop();
     if (igual) return categoria(igual);
-    const palavras = n.split(/[^a-z0-9]+/);
+    // "Mercado Livre" é loja, não supermercado
+    const loja = /mercado (livre|pago)/.test(n);
+    const palavras = n.replace(/mercado (livre|pago)/g, ' ').split(/[^a-z0-9]+/);
     return (
       Object.keys(CATEGORIAS).find((c) =>
         CATEGORIAS[c][2].split(' ').some((p) => p && palavras.includes(p)),
-      ) || 'outros'
+      ) || (loja ? 'compras' : 'outros')
     );
   }
 
@@ -798,11 +813,13 @@
       venc = vencimento(x);
     const rep =
       i.rep === 'parcela' ? `${parcelaEm(i, mes)} de ${i.total}` : i.rep === 'mensal' ? 'todo mês' : '';
+    const noCartao = i.cartao && location.hash !== '#cartoes' ? D.cartoes[i.cartao]?.nome : '';
     const quando =
       gasto && venc.texto
         ? `<span class="${venc.atrasada ? 'etiqueta' : venc.urgente ? 'logo' : ''}">${venc.texto}</span>`
         : '';
-    const sub = [quando, rep].filter(Boolean).join(quando && !venc.atrasada && rep ? ', ' : ' ');
+    const extra = [rep, noCartao && esc(noCartao)].filter(Boolean).join(', ');
+    const sub = [quando, extra].filter(Boolean).join(quando && !venc.atrasada && extra ? ', ' : ' ');
     const abrir = x.fatura ? `data-ir="cartoes"` : `data-item="${esc(x.id)}"`;
     return `<div class="linha ${x.pago ? 'pago' : ''}"><button class="abrir" ${abrir} data-foco="a${esc(x.id)}">${icone(gasto ? categoria(i) : '')}<span class="desc">${esc(i.nome)}${sub ? `<small>${sub}</small>` : ''}</span><span class="num">${brl(x.v)}</span></button>${gasto && !i.cartao ? marcador(x) : ''}</div>`;
   }
@@ -954,7 +971,8 @@
             : lim
               ? `<small>${Math.round((v / lim) * 100)}% do limite</small>`
               : '';
-          return `<button class="categoria" data-cat="${c}" data-foco="c${c}">${icone(c)}<span class="desc">${CATEGORIAS[c][0]}${sub}</span><span class="num">${brl(v)}</span><span class="pct num">${Math.max(1, Math.round((v / total) * 100))}%</span>${barra(v, lim || cats[0][1], passou)}</button>`;
+          const aberta = c === catAberta;
+          return `<button class="categoria" data-cat="${c}" aria-expanded="${aberta}" data-foco="c${c}">${icone(c)}<span class="desc">${CATEGORIAS[c][0]}${sub}</span><span class="num">${brl(v)}</span><span class="pct num">${Math.max(1, Math.round((v / total) * 100))}%</span>${barra(v, lim || cats[0][1], passou)}</button>${aberta ? detalheDaCategoria(c, v) : ''}`;
         })
         .join('') || '<p class="vazio">Nenhum gasto neste mês.</p>';
 
@@ -1031,6 +1049,51 @@
       .join('');
   }
 
+  // O que entrou na categoria neste mês, com a diferença pro mês passado
+  function detalheDaCategoria(c, v) {
+    const antes = porCategoria(somaMes(mes, -1))[c] || 0,
+      dif = v - antes,
+      mesPassado = nomeMes(somaMes(mes, -1)).toLowerCase();
+    const itens = itensDoMes(mes)
+      .filter((x) => ehGasto(x) && categoria(x.i) === c)
+      .sort((a, b) => b.v - a.v);
+    const restos =
+      c !== 'cartao'
+        ? []
+        : Object.keys(D.cartoes)
+            .map((id) => [D.cartoes[id].nome, fatura(id, mes).resto])
+            .filter((x) => x[1]);
+    const texto = !antes
+      ? ''
+      : dif === 0
+        ? `Igual a ${mesPassado}.`
+        : `${brl(Math.abs(dif))} a ${dif > 0 ? 'mais' : 'menos'} que em ${mesPassado}.`;
+    return `<div class="detalhe">${texto ? `<p class="suave">${texto}</p>` : ''}${itens.map(linha).join('')}${restos.map((x) => `<div class="linha"><span class="abrir"><span class="desc">Fatura ${esc(x[0])}<small>compras que você não detalhou</small></span><span class="num">${brl(x[1])}</span></span></div>`).join('')}<button class="link" data-limite="${c}">${D.limites[c] ? 'Mudar o limite' : 'Definir um limite por mês'}</button></div>`;
+  }
+
+  // Compras do cartão somadas por categoria, da que mais pesa pra que menos pesa
+  function comprasPorCategoria(id, f) {
+    const grupos = {};
+    f.compras.forEach((x) => (grupos[categoria(x.i)] = grupos[categoria(x.i)] || []).push(x));
+    const total = (g) => soma(g, (x) => x.v);
+    const ordem = Object.entries(grupos).sort((a, b) => total(b[1]) - total(a[1])),
+      maior = total(ordem[0][1]);
+    return ordem
+      .map(([c, g]) => {
+        const chave = id + '/' + c,
+          aberto = gruposAbertos.has(chave);
+        return `<button class="categoria" data-grupo="${esc(chave)}" aria-expanded="${aberto}" data-foco="h${esc(chave)}">${icone(c)}<span class="desc">${CATEGORIAS[c][0]}<small>${g.length} ${g.length === 1 ? 'compra' : 'compras'}</small></span><span class="num">${brl(total(g))}</span><span class="pct num">${Math.max(1, Math.round((total(g) / f.total) * 100))}%</span>${barra(total(g), maior)}</button>${
+          aberto
+            ? `<div class="detalhe">${g
+                .sort((a, b) => b.v - a.v)
+                .map(linha)
+                .join('')}</div>`
+            : ''
+        }`;
+      })
+      .join('');
+  }
+
   function telaCartoes() {
     const ids = Object.keys(D.cartoes).sort((a, b) => D.cartoes[a].ord - D.cartoes[b].ord);
     const totais = ids.map((id) => ({ v: fatura(id, mes).total, pago: !!D.cartoes[id].pagas?.[mes] }));
@@ -1061,8 +1124,8 @@
             .filter((p) => p[1]);
           return `<div class="cartao cartao-credito">
         <button class="plastico" data-cartao="${e}" data-foco="k${e}" style="--banco:${corDoBanco(c.nome)}" aria-label="Editar cartão ${esc(c.nome)}"><span class="topo-plastico"><b>${esc(c.nome)}</b><i class="chip"></i></span><span class="numero num">${brl(f.total)}</span><span class="topo-plastico"><span>${datas[0].toUpperCase() + datas.slice(1)}</span><span>${pago && f.total ? 'Paga' : venc.texto}</span></span></button>
-        <div class="acoes">${f.total ? `<button class="${pago ? 'contorno pagou' : 'principal'}" data-pagar="${e}" data-fat="1" data-foco="p${e}" aria-pressed="${pago}">${pago ? 'Paga' : 'Já paguei'}</button>` : ''}<button class="contorno" data-total="${e}">Informar total</button><button class="contorno" data-novo="saida" data-nocartao="${e}">+ Compra</button></div>
-        ${f.compras.map(linha).join('')}${f.resto && f.compras.length ? `<div class="linha"><span class="abrir"><span class="desc suave">Resto da fatura, sem detalhe</span><span class="num">${brl(f.resto)}</span></span></div>` : ''}
+        <div class="acoes">${f.total ? `<button class="${pago ? 'contorno pagou' : 'principal'}" data-pagar="${e}" data-fat="1" data-foco="p${e}" aria-pressed="${pago}">${pago ? 'Paga' : 'Já paguei'}</button>` : ''}<button class="contorno" data-lista="${e}">Colar lista</button><button class="contorno" data-novo="saida" data-nocartao="${e}">+ Compra</button><button class="contorno" data-total="${e}">Informar total</button></div>
+        ${f.compras.length > 3 ? `<div class="troca" role="group" aria-label="Como ver as compras"><button data-modo="categoria" aria-pressed="${!verTodas}">Por categoria</button><button data-modo="todas" aria-pressed="${verTodas}">Todas as ${f.compras.length}</button></div>` : ''}${f.compras.length > 3 && !verTodas ? comprasPorCategoria(id, f) : f.compras.map(linha).join('')}${f.resto && f.compras.length ? `<div class="linha"><span class="abrir"><span class="desc suave">Resto da fatura, sem detalhe</span><span class="num">${brl(f.resto)}</span></span></div>` : ''}
         ${proximas.length ? `<p class="suave nota">Próximas faturas: ${proximas.map((p) => `${nomeMes(p[0]).toLowerCase()} ${brl(p[1])}`).join(', ')}</p>` : ''}</div>`;
         })
         .join('') ||
@@ -1458,12 +1521,11 @@
   });
 
   function abrirLimite(c) {
+    const tem = D.limites[c];
     abrir('dlg-limite', c, () => {
-      $('l-apagar').hidden = !c;
-      if (c) {
-        $('l-cat').value = c;
-        $('l-valor').value = paraCampo(D.limites[c]);
-      }
+      $('l-apagar').hidden = !tem;
+      if (c) $('l-cat').value = c;
+      if (tem) $('l-valor').value = paraCampo(tem);
     });
   }
   aoSalvar('dlg-limite', () => {
@@ -1479,6 +1541,155 @@
       delete D.limites[c];
     });
   };
+
+  // ── Colar lista da fatura ───────────────────────────────────
+  let listaLida = [];
+  const mexidas = {}; // categoria e marcação que o usuário mudou, por linha
+
+  // "Mercado Livre Cadeira 3/3 162,63", "Claude 114,40 mensal", "gasolina 50"
+  function lerLinha(texto) {
+    let s = texto.replace(/^\s*\d{1,2}\/\d{1,2}(\/\d{2,4})?\s+(?=\D)/, '').trim(); // data no começo
+    const mensal = /\b(mensal|todo mes|por mes)\b/.test(simples(s));
+    if (/(^|\s)-\s?(r\$\s*)?\d/i.test(s)) return { texto, erro: 'valor negativo, lance à mão' };
+    const parc = s.match(/\b(\d{1,3})\s*\/\s*(\d{1,3})\b/),
+      vezes = !parc && s.match(/\b(\d{1,2})\s*x\b/i);
+    const corte = parc || vezes;
+    const apaga = (m) => (s = s.slice(0, m.index) + ' '.repeat(m[0].length) + s.slice(m.index + m[0].length));
+    if (corte) apaga(corte);
+    const numeros = [...s.matchAll(/(?:r\$\s*)?(?<![\wÀ-ú])\d[\d.]*(?:,\d{1,2})?(?![\wÀ-ú])/gi)];
+    const n = numeros.filter((m) => m[0].includes(',')).pop() || numeros.pop();
+    if (!n) return { texto, erro: 'sem valor' };
+    const valor = centavos(n[0].replace(/^r\$/i, '')),
+      k = parc ? +parc[1] : 1,
+      total = corte ? +(parc ? parc[2] : vezes[1]) : 0;
+    if (!(valor > 0)) return { texto, erro: 'valor estranho' };
+    if (total && (k < 1 || k > total)) return { texto, erro: 'parcela estranha' };
+    const inicio = Math.min(n.index, corte ? corte.index : Infinity);
+    const limpa = (t) =>
+      t
+        .replace(/\b(mensal|todo m[eê]s|por m[eê]s|reais)\b/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .replace(/^[\s:;,-]+|(\s(de|r\$)|[\s:;,-])+$/gi, '')
+        .trim();
+    const nome = limpa(s.slice(0, inicio)) || limpa(s.slice(n.index + n[0].length));
+    if (!nome) return { texto, erro: 'sem nome' };
+    return {
+      texto,
+      nome: nome[0].toUpperCase() + nome.slice(1),
+      valor,
+      k,
+      total: total > 1 ? total : 0,
+      mensal: mensal && !(total > 1),
+    };
+  }
+
+  function lerLista() {
+    const cartao = $('p-cartao').value,
+      m = $('p-fatura').value,
+      vistos = {};
+    const existentes = itensDoMes(m).filter((x) => x.i.cartao === cartao);
+    const primeira = (t) => simples(t).split(/[^a-z0-9]+/)[0];
+    return $('p-texto')
+      .value.split('\n')
+      .filter((t) => t.trim())
+      .map((t) => {
+        const l = lerLinha(t);
+        // Linha repetida ("tag 50" duas vezes) são duas compras
+        vistos[t] = (vistos[t] || 0) + 1;
+        l.chave = t.trim() + '#' + vistos[t];
+        if (l.erro) return l;
+        // Parcela e mensal de meses anteriores já aparecem sozinhas na fatura
+        const j = existentes.findIndex((x) => x.v === l.valor && primeira(x.i.nome) === primeira(l.nome));
+        l.jaTem = j >= 0;
+        if (l.jaTem) existentes.splice(j, 1);
+        const mexeu = mexidas[l.chave] || {};
+        l.cat = mexeu.cat || adivinhar(l.nome);
+        l.vai = mexeu.vai ?? !l.jaTem;
+        return l;
+      });
+  }
+
+  function mostrarLista() {
+    listaLida = lerLista();
+    const vao = listaLida.filter((l) => l.vai);
+    $('p-previa').innerHTML = listaLida
+      .map((l, n) => {
+        if (l.erro)
+          return `<div class="lida ignorada"><span></span><span class="desc">${esc(l.texto)}<small>${l.erro}, fica de fora</small></span></div>`;
+        const sub = [
+          l.total && `${l.k} de ${l.total}`,
+          l.mensal && 'todo mês',
+          l.jaTem && 'já está na fatura',
+        ]
+          .filter(Boolean)
+          .join(', ');
+        return `<div class="lida ${l.vai ? '' : 'ignorada'}"><input type="checkbox" id="p-vai${n}" data-n="${n}" ${l.vai ? 'checked' : ''} aria-label="Lançar ${esc(l.nome)}"><label for="p-vai${n}" class="desc">${esc(l.nome)}${sub ? `<small>${sub}</small>` : ''}</label><span class="num">${brl(l.valor)}</span><select id="p-cat${n}" data-n="${n}" aria-label="Categoria de ${esc(l.nome)}">${listaCategorias
+          .filter((c) => c[0] !== 'cartao')
+          .map((c) => `<option value="${c[0]}" ${c[0] === l.cat ? 'selected' : ''}>${c[1]}</option>`)
+          .join('')}</select></div>`;
+      })
+      .join('');
+    $('p-salvar').disabled = !vao.length;
+    $('p-salvar').textContent = vao.length
+      ? `Lançar ${vao.length}, ${brl(soma(vao, (l) => l.valor))}`
+      : 'Lançar';
+  }
+
+  function abrirLista(id) {
+    const ids = Object.keys(D.cartoes);
+    if (!ids.length) {
+      abrirCartao();
+      return falha('dlg-cartao', 'Cadastre o cartão primeiro, depois cole a lista.');
+    }
+    abrir('dlg-lista', null, () => {
+      Object.keys(mexidas).forEach((k) => delete mexidas[k]);
+      $('p-cartao').innerHTML = opcoes(ids.map((c) => [c, D.cartoes[c].nome]));
+      $('p-cartao').value = ids.includes(id) ? id : ids[0];
+      $('p-fatura').innerHTML = opcoes([-1, 0, 1, 2].map((n) => somaMes(mes, n)).map((m) => [m, nomeMes(m)]));
+      $('p-fatura').value = mes;
+      mostrarLista();
+    });
+    $('p-texto').focus();
+  }
+  $('p-texto').oninput = $('p-cartao').onchange = $('p-fatura').onchange = mostrarLista;
+  $('p-previa').onchange = (e) => {
+    const l = listaLida[e.target.dataset.n],
+      foco = e.target.id;
+    mexidas[l.chave] = Object.assign(
+      {},
+      mexidas[l.chave],
+      e.target.type === 'checkbox' ? { vai: e.target.checked } : { cat: e.target.value },
+    );
+    mostrarLista();
+    $(foco).focus({ preventScroll: true });
+  };
+  aoSalvar('dlg-lista', () => {
+    const vao = listaLida.filter((l) => l.vai),
+      cartao = $('p-cartao').value,
+      m = $('p-fatura').value;
+    if (!vao.length) return falha('dlg-lista', 'Cole a lista, uma compra por linha.');
+    concluir(
+      'dlg-lista',
+      `${vao.length} ${vao.length === 1 ? 'compra lançada' : 'compras lançadas'}.`,
+      () => {
+        vao.forEach((l, n) => {
+          const i = {
+            mes: m,
+            tipo: l.total || l.mensal ? 'fixo' : 'saida',
+            ciclo: D.cartoes[cartao].ciclo,
+            cartao,
+            nome: l.nome,
+            cat: l.cat,
+            rep: l.total ? 'parcela' : l.mensal ? 'mensal' : 'unica',
+            desde: { [m]: l.valor },
+            ord: Date.now() + n,
+          };
+          if (l.total) Object.assign(i, { parcela: l.k, total: l.total });
+          D.itens[novoId() + n] = i;
+        });
+      },
+    );
+  });
 
   // Ajustes
   function abrirAjustes() {
@@ -1523,23 +1734,63 @@
   }
   $('a-baixar').onclick = fazerCopia;
   $('lembrete').onclick = () => (Nuvem.estado === 'entrar' ? abrirEntrar() : fazerCopia());
+  function trocarTudo(d) {
+    mudar('Dados restaurados.', () => {
+      D = d;
+      delete D.novos;
+    });
+  }
+
+  // Só acrescenta: o que já existe aqui não muda. Se o arquivo disser quais são
+  // os lançamentos novos, os outros ficam de fora (podem ter sido apagados aqui).
+  function juntarCopia(d) {
+    const novos = d.novos || Object.keys(d.itens),
+      cartoes = {};
+    let entrou = 0;
+    mudar('', () => {
+      Object.entries(d.cartoes).forEach(([id, c]) => {
+        const igual = D.cartoes[id]
+          ? id
+          : Object.keys(D.cartoes).find((k) => simples(D.cartoes[k].nome) === simples(c.nome));
+        cartoes[id] = igual || id;
+        if (!igual) D.cartoes[id] = c;
+      });
+      novos.forEach((id) => {
+        const i = d.itens[id],
+          aqui = D.itens[id];
+        // Conta que passou a ser paga no cartão troca a antiga, pra não contar duas vezes
+        if (!i || (aqui && (aqui.cartao || !i.cartao))) return;
+        if (i.cartao) {
+          i.cartao = cartoes[i.cartao];
+          i.ciclo = D.cartoes[i.cartao].ciclo;
+        }
+        D.itens[id] = i;
+        entrou++;
+      });
+      if (!d.novos) ['dividas', 'metas', 'limites'].forEach((l) => (D[l] = Object.assign({}, d[l], D[l])));
+    });
+    avisar(entrou ? `Entraram ${entrou} lançamentos.` : 'Tudo do arquivo já estava aqui.', !!entrou);
+  }
+
   $('a-restaurar').onclick = () => $('a-arquivo').click();
   $('a-arquivo').onchange = async (e) => {
     const arquivo = e.target.files[0];
     if (!arquivo) return;
     try {
       const d = lerCopia(await arquivo.text());
-      const tem = Object.keys(D.itens).length;
-      if (
-        tem &&
-        !confirm(
-          `Isso troca os ${tem} lançamentos atuais pelos do arquivo. Se você entrou na nuvem, troca nos outros aparelhos também. Continuar?`,
-        )
-      )
-        return;
-      concluir('dlg-ajustes', 'Dados restaurados.', () => {
-        D = d;
-      });
+      $('dlg-ajustes').close();
+      if (!Object.keys(D.itens).length) trocarTudo(d);
+      else {
+        abrir('dlg-juntar', null, () => {});
+        aoSalvar('dlg-juntar', () => {
+          $('dlg-juntar').close();
+          juntarCopia(d);
+        });
+        $('j-trocar').onclick = () => {
+          $('dlg-juntar').close();
+          trocarTudo(d);
+        };
+      }
     } catch (erro) {
       falha('dlg-ajustes', 'Esse arquivo não é uma cópia do Meu controle.');
     } finally {
@@ -1720,6 +1971,11 @@
   aoSalvar('dlg-lancar', () => salvarLancar(false));
   $('q-outro').onclick = () => salvarLancar(true);
   $('dlg-lancar').addEventListener('input', ajustarLancar);
+  $('q-lista').onclick = () => {
+    const meio = marcado('q-meio');
+    $('dlg-lancar').close();
+    abrirLista(meio);
+  };
   $('q-detalhes').onclick = () => {
     const r = lerLancar(),
       valor = $('q-valor').value;
@@ -1796,10 +2052,17 @@
         $('g-ciclo').value = D.conf.ciclo === 'va' ? 'salario' : D.conf.ciclo;
       });
     else if (d.limite) abrirLimite(d.limite);
+    else if (d.grupo) {
+      if (!gruposAbertos.delete(d.grupo)) gruposAbertos.add(d.grupo);
+      desenhar();
+    } else if (d.modo) {
+      verTodas = d.modo === 'todas';
+      desenhar();
+    } else if (d.lista) abrirLista(d.lista);
     else if (d.cat) {
-      $('filtro-cat').value = d.cat;
-      $('busca').value = '';
-      location.hash = 'contas';
+      catAberta = catAberta === d.cat ? '' : d.cat;
+      telaPainel();
+      document.querySelector(`[data-cat="${d.cat}"]`)?.focus({ preventScroll: true });
     } else if (d.dica) {
       $('dica').hidden = true;
       irPara(d.mes);
