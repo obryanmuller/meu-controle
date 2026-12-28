@@ -1,0 +1,6 @@
+node_modules
+.vercel
+.env*
+# cópias dos dados: nunca vão pro GitHub
+meu-controle-*.json
+dados-da-planilha.json

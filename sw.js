@@ -1,9 +1,10 @@
 // Ao adicionar ou renomear arquivos, atualize a lista e aumente a versão
-const CACHE = 'controle-v1';
+const CACHE = 'controle-v2';
 const ARQUIVOS = [
   './',
   'index.html',
   'style.css',
+  'nuvem.js',
   'app.js',
   'manifest.webmanifest',
   'icons/icon-180.png',
@@ -32,10 +33,11 @@ self.addEventListener('activate', (e) => {
 });
 
 // Busca a versão mais nova na rede e usa a guardada quando estiver sem internet.
-// Só os arquivos do app passam por aqui: os lançamentos ficam no aparelho.
+// A API fica de fora: os lançamentos nunca entram neste cache.
 self.addEventListener('fetch', (e) => {
   const { request } = e;
   if (request.method !== 'GET' || !request.url.startsWith(self.registration.scope)) return;
+  if (new URL(request.url).pathname.startsWith('/api/')) return;
   e.respondWith(
     fetch(request)
       .then((r) => {

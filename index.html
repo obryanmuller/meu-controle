@@ -53,13 +53,16 @@
           <button id="prox" aria-label="Próximo mês">›</button
           ><button id="hoje" class="suave" hidden>Hoje</button>
         </div>
-        <button class="contorno quadrado" id="ajustes" aria-label="Ajustes">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
-            <circle cx="15" cy="7" r="2" />
-            <circle cx="9" cy="17" r="2" />
-          </svg>
-        </button>
+        <div class="direita">
+          <button id="nuvem"><i></i><span id="nuvem-texto"></span></button
+          ><button class="contorno quadrado" id="ajustes" aria-label="Ajustes">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+              <circle cx="15" cy="7" r="2" />
+              <circle cx="9" cy="17" r="2" />
+            </svg>
+          </button>
+        </div>
       </header>
 
       <form id="rapido" autocomplete="off">
@@ -460,6 +463,20 @@
       </form>
     </dialog>
 
+    <dialog id="dlg-entrar" aria-labelledby="t-entrar">
+      <form>
+        <h2 id="t-entrar">Entrar na nuvem</h2>
+        <input type="text" name="username" autocomplete="username" value="meu-controle" hidden />
+        <label>Senha<input id="e-senha" type="password" autocomplete="current-password" required /></label>
+        <p class="suave">É a SENHA_APP que você criou no Vercel.</p>
+        <p class="erro" role="alert" hidden></p>
+        <div class="acoes">
+          <button class="principal" id="e-entrar">Entrar</button
+          ><button type="button" class="contorno" data-fechar>Cancelar</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="dlg-ajustes" aria-labelledby="t-ajustes">
       <form>
         <h2 id="t-ajustes">Ajustes</h2>
@@ -471,11 +488,20 @@
           </select></label
         >
         <div>
+          <p><b>Nuvem</b></p>
+          <p class="suave" id="a-nuvem"></p>
+        </div>
+        <div class="acoes">
+          <button type="button" class="contorno" id="a-entrar" hidden>Entrar</button
+          ><button type="button" class="contorno" id="a-sair" hidden>Sair deste aparelho</button>
+        </div>
+        <div id="a-cx-dias" class="dupla" hidden>
+          <label>Voltar pra outro dia<select id="a-dias"></select></label
+          ><button type="button" class="contorno" id="a-voltar">Voltar</button>
+        </div>
+        <div>
           <p><b>Cópia dos dados</b></p>
-          <p class="suave">
-            Tudo fica salvo só neste navegador. Baixe uma cópia de vez em quando, e use Restaurar pra levar os
-            dados a outro aparelho.
-          </p>
+          <p class="suave">Um arquivo com tudo, pra guardar onde quiser.</p>
         </div>
         <div class="acoes">
           <button type="button" class="contorno" id="a-baixar">Baixar cópia</button
@@ -494,6 +520,7 @@
       <span id="aviso-texto"></span><button id="desfazer">Desfazer</button>
     </div>
     <div id="dica" hidden></div>
+    <script src="nuvem.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

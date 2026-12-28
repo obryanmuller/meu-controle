@@ -874,3 +874,62 @@ fieldset {
 #dlg-lancar .acoes button {
   padding-inline: 12px;
 }
+
+/* nuvem */
+.direita {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+#nuvem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--suave);
+  padding: 0 12px;
+}
+#nuvem i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--suave);
+  flex: none;
+}
+#nuvem[data-estado='ok'] i {
+  background: var(--entrada);
+}
+#nuvem[data-estado='salvando'] i {
+  background: none;
+  border: 2px solid var(--entrada);
+}
+#nuvem[data-estado='entrar'],
+#nuvem[data-estado='erro'],
+#nuvem[data-estado='offline'] {
+  color: var(--alerta);
+}
+#nuvem[data-estado='entrar'] i,
+#nuvem[data-estado='erro'] i,
+#nuvem[data-estado='offline'] i {
+  background: var(--saida);
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+@media (max-width: 560px) {
+  #nuvem[data-estado='ok'] span,
+  #nuvem[data-estado='salvando'] span,
+  #nuvem[data-estado='local'] span,
+  #nuvem[data-estado='configurar'] span,
+  #nuvem[data-estado='offline'] span,
+  #nuvem[data-estado='erro'] span {
+    display: none;
+  }
+  #nuvem {
+    min-width: 44px;
+    justify-content: center;
+  }
+}

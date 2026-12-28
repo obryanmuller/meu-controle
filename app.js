@@ -3,6 +3,7 @@
 
   // ── Constantes ──────────────────────────────────────────────
   const CHAVE = 'meu_controle_v4';
+  const CHAVE_ANTES = 'meu_controle_antes_da_nuvem';
   const CHAVE_ANTIGA = 'fluxo_v3_credit_pro';
   const MESES = [
     'Janeiro',
@@ -161,6 +162,7 @@
     anterior = copia;
     desenhar();
     avisar(texto, true);
+    Nuvem.avisarMudanca();
   }
 
   function avisar(texto, podeDesfazer) {
@@ -301,6 +303,7 @@
         D = lerCopia(salvo);
         return;
       }
+      Nuvem.esquecer(); // sem dados aqui: recomeça da nuvem, em vez de parecer que tudo foi apagado
       const antigo = JSON.parse(localStorage.getItem(CHAVE_ANTIGA));
       if (
         antigo &&
@@ -315,6 +318,7 @@
         avisar('Trouxe os dados da versão antiga.');
       }
     } catch (e) {
+      Nuvem.esquecer();
       console.warn('Não consegui ler os dados salvos.', e);
     }
   }
@@ -843,8 +847,12 @@
       .map((i) => i.ord)
       .filter((o) => o > 1e12);
     const dias = Math.floor((Date.now() - (D.conf.copia || Math.min(Date.now(), ...criados))) / 864e5);
-    $('lembrete').hidden = dias < 14;
-    $('lembrete').textContent = `Faz ${dias} dias sem uma cópia dos seus dados. Fazer cópia agora`;
+    const fora = Nuvem.estado === 'entrar',
+      naNuvem = ['ok', 'salvando'].includes(Nuvem.estado);
+    $('lembrete').hidden = !fora && (naNuvem || dias < 14);
+    $('lembrete').textContent = fora
+      ? 'Seus lançamentos estão só neste aparelho. Entrar pra salvar na nuvem'
+      : `Faz ${dias} dias sem uma cópia dos seus dados. Fazer cópia agora`;
     $('atras').hidden = !qtd;
     if (qtd) {
       $('atras').textContent =
@@ -1169,7 +1177,7 @@ ${f.compras.map(linha).join('')}${f.resto ? `<div class="linha"><span class="abr
     // Na criação, a compra no cartão pode começar em outra fatura
     const m = !id && cartao ? $('i-fatura').value : mes;
     concluir('dlg-item', id ? 'Alterado.' : m === mes ? 'Lançado.' : `Lançado em ${mesAno(m)}.`, () => {
-      const i = id ? D.itens[id] : { mes: m, desde: {}, ord: Date.now() };
+      const i = (id && D.itens[id]) || { mes: m, desde: {}, ord: Date.now() };
       const antes = (o) => Object.fromEntries(Object.entries(o || {}).filter(([x]) => x < m));
       if (id && i.rep !== 'unica' && $('i-so').checked) i.so = Object.assign({}, i.so, { [m]: v });
       else if (!id || valorEm(i, m) !== v) {
@@ -1393,15 +1401,21 @@ ${f.compras.map(linha).join('')}${f.resto ? `<div class="linha"><span class="abr
   };
 
   // Ajustes
-  $('ajustes').onclick = () =>
+  function abrirAjustes() {
     abrir('dlg-ajustes', null, () => {
       $('a-tema').value = D.conf.tema;
+      $('a-dias').innerHTML = '';
+      $('a-cx-dias').hidden = true;
     });
+    if (['ok', 'salvando'].includes(Nuvem.estado)) listarVersoes();
+  }
+  $('ajustes').onclick = abrirAjustes;
   aoSalvar('dlg-ajustes', () => $('dlg-ajustes').close());
   $('a-tema').onchange = () => {
     D.conf.tema = $('a-tema').value;
     gravar();
     desenhar();
+    Nuvem.avisarMudanca();
   };
   // No celular abre o menu de compartilhar; no PC baixa o arquivo
   async function fazerCopia() {
@@ -1418,6 +1432,7 @@ ${f.compras.map(linha).join('')}${f.resto ? `<div class="linha"><span class="abr
     D.conf.copia = Date.now();
     gravar();
     desenhar();
+    Nuvem.avisarMudanca();
   }
   function baixar(arquivo) {
     const a = document.createElement('a');
@@ -1427,7 +1442,7 @@ ${f.compras.map(linha).join('')}${f.resto ? `<div class="linha"><span class="abr
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
   $('a-baixar').onclick = fazerCopia;
-  $('lembrete').onclick = fazerCopia;
+  $('lembrete').onclick = () => (Nuvem.estado === 'entrar' ? abrirEntrar() : fazerCopia());
   $('a-restaurar').onclick = () => $('a-arquivo').click();
   $('a-arquivo').onchange = async (e) => {
     const arquivo = e.target.files[0];
@@ -1435,7 +1450,12 @@ ${f.compras.map(linha).join('')}${f.resto ? `<div class="linha"><span class="abr
     try {
       const d = lerCopia(await arquivo.text());
       const tem = Object.keys(D.itens).length;
-      if (tem && !confirm(`Isso troca os ${tem} lançamentos deste navegador pelos do arquivo. Continuar?`))
+      if (
+        tem &&
+        !confirm(
+          `Isso troca os ${tem} lançamentos atuais pelos do arquivo. Se você entrou na nuvem, troca nos outros aparelhos também. Continuar?`,
+        )
+      )
         return;
       concluir('dlg-ajustes', 'Dados restaurados.', () => {
         D = d;
@@ -1447,13 +1467,152 @@ ${f.compras.map(linha).join('')}${f.resto ? `<div class="linha"><span class="abr
     }
   };
   $('a-zerar').onclick = () => {
-    if (confirm('Apagar todos os lançamentos, cartões, dívidas e metas deste navegador?'))
+    if (
+      confirm(
+        'Apagar todos os lançamentos, cartões, dívidas e metas? Se você entrou na nuvem, apaga nos outros aparelhos também.',
+      )
+    )
       concluir('dlg-ajustes', 'Tudo apagado.', () => {
         const tema = D.conf.tema;
         D = vazio();
         D.conf.tema = tema;
       });
   };
+
+  // ── Nuvem ───────────────────────────────────────────────────
+  const NUVEM = {
+    local: ['Só neste aparelho', 'Os dados estão só neste aparelho. Baixe uma cópia de vez em quando.'],
+    configurar: ['Só neste aparelho', 'Falta conectar o banco Neon e criar a SENHA_APP no Vercel.'],
+    entrar: ['Entrar', 'Entre com sua senha pra salvar na nuvem e ver os dados em outros aparelhos.'],
+    salvando: ['Salvando', 'Enviando as últimas mudanças.'],
+    ok: ['Salvo na nuvem', 'Tudo salvo na nuvem e neste aparelho.'],
+    offline: ['Sem conexão', 'Está salvo neste aparelho e sobe quando a internet voltar.'],
+    erro: ['Não subiu', 'Está salvo neste aparelho, mas a nuvem deu erro. Tento de novo em 1 minuto.'],
+  };
+
+  function mostrarNuvem() {
+    const e = Nuvem.estado,
+      dentro = !['local', 'configurar', 'entrar'].includes(e);
+    $('nuvem').dataset.estado = e;
+    $('nuvem-texto').textContent = NUVEM[e][0];
+    $('nuvem').setAttribute('aria-label', 'Nuvem: ' + NUVEM[e][0]);
+    $('a-nuvem').textContent = NUVEM[e][1];
+    $('a-entrar').hidden = e !== 'entrar';
+    $('a-sair').hidden = !dentro;
+  }
+
+  function abrirEntrar() {
+    if ($('dlg-ajustes').open) $('dlg-ajustes').close();
+    abrir('dlg-entrar', null, () => {});
+  }
+
+  aoSalvar('dlg-entrar', async () => {
+    const botao = $('e-entrar');
+    botao.disabled = true;
+    try {
+      const status = await Nuvem.entrar($('e-senha').value);
+      if (status === 200) {
+        $('dlg-entrar').close();
+        if (Nuvem.estado === 'ok') avisar('Pronto. Seus dados estão na nuvem.');
+      } else if (status === 429) falha('dlg-entrar', 'Muitas tentativas. Espere 15 minutos.');
+      else if (status === 401) falha('dlg-entrar', 'Senha errada.');
+      else falha('dlg-entrar', 'A nuvem deu erro. Tente de novo.');
+    } catch (e) {
+      falha('dlg-entrar', 'Não consegui conectar. Confira a internet.');
+    } finally {
+      botao.disabled = false;
+    }
+  });
+
+  $('nuvem').onclick = () => {
+    if (Nuvem.estado === 'entrar') return abrirEntrar();
+    abrirAjustes();
+    Nuvem.sincronizar();
+  };
+  $('a-entrar').onclick = abrirEntrar;
+  $('a-sair').onclick = async () => {
+    await Nuvem.sincronizar();
+    if (
+      Nuvem.pendente() &&
+      !confirm('Há lançamentos que ainda não subiram e vão se perder. Sair mesmo assim?')
+    )
+      return;
+    if (!confirm('Sair apaga os dados deste aparelho. Eles continuam na nuvem. Continuar?')) return;
+    try {
+      await Nuvem.sair();
+    } catch (e) {
+      falha('dlg-ajustes', 'Não consegui sair. Confira a internet.');
+      return;
+    }
+    D = vazio();
+    anterior = null;
+    localStorage.removeItem(CHAVE);
+    localStorage.removeItem(CHAVE_ANTIGA);
+    localStorage.removeItem(CHAVE_ANTES);
+    $('dlg-ajustes').close();
+    desenhar();
+    avisar('Você saiu.');
+  };
+
+  async function listarVersoes() {
+    try {
+      const r = await Nuvem.historico();
+      if (r.status !== 200 || !r.dados.dias.length) return;
+      $('a-dias').innerHTML = opcoes(r.dados.dias.map((d) => [d, d.split('-').reverse().join('/')]));
+      $('a-cx-dias').hidden = false;
+    } catch (e) {
+      // sem internet: a lista só não aparece
+    }
+  }
+  $('a-voltar').onclick = async () => {
+    const dia = $('a-dias').value;
+    try {
+      const r = await Nuvem.historico(dia);
+      if (r.status !== 200) throw new Error('historico');
+      const d = lerCopia(JSON.stringify(r.dados.dados));
+      const texto = dia.split('-').reverse().join('/');
+      if (!confirm(`Voltar tudo pra como estava no fim de ${texto}? Vale pra todos os aparelhos.`)) return;
+      concluir('dlg-ajustes', `Voltou pra ${texto}.`, () => {
+        D = d;
+      });
+    } catch (e) {
+      falha('dlg-ajustes', 'Não consegui buscar essa versão.');
+    }
+  };
+
+  function iniciarNuvem() {
+    return Nuvem.iniciar({
+      ler: () => D,
+      vazio,
+      mudouEstado() {
+        mostrarNuvem();
+        if (!$('painel').hidden) telaPainel();
+      },
+      // Recebe o que veio de outro aparelho
+      aplicar(novo) {
+        D = lerCopia(JSON.stringify(novo));
+        // Cartão apagado num aparelho enquanto o outro lançava nele
+        Object.values(D.itens).forEach((i) => {
+          if (i.cartao && !D.cartoes[i.cartao]) delete i.cartao;
+        });
+        anterior = null; // desfazer agora apagaria o que veio de fora
+        $('desfazer').hidden = true;
+        gravar();
+        desenhar();
+      },
+      primeiraVez(la) {
+        const aqui = Object.keys(D.itens).length,
+          nuvem = Object.keys(la.itens).length;
+        const juntar = confirm(
+          `Este aparelho tem ${aqui} lançamentos e a nuvem tem ${nuvem}.\n\nOK: juntar os dois.\nCancelar: usar só os da nuvem.`,
+        );
+        if (juntar) return;
+        localStorage.setItem(CHAVE_ANTES, JSON.stringify(D)); // guarda, por segurança
+        D = vazio();
+        gravar();
+      },
+    });
+  }
 
   // ── Eventos ─────────────────────────────────────────────────
   document.querySelectorAll('[data-fechar]').forEach((b) => {
@@ -1511,6 +1670,7 @@ ${f.compras.map(linha).join('')}${f.resto ? `<div class="linha"><span class="abr
       anterior = null;
       gravar();
       desenhar();
+      Nuvem.avisarMudanca();
     }
   };
 
@@ -1605,6 +1765,8 @@ ${f.compras.map(linha).join('')}${f.resto ? `<div class="linha"><span class="abr
     history.replaceState(null, '', '#painel');
     abrirLancar();
   }
+  mostrarNuvem();
+  iniciarNuvem();
   // Pede ao navegador pra não apagar os dados sozinho
   navigator.storage?.persist?.().catch(() => {});
   // Uso sem internet (exige HTTPS ou localhost)
