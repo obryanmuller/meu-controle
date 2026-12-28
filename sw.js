@@ -1,5 +1,5 @@
 // Ao adicionar ou renomear arquivos, atualize a lista e aumente a versão
-const CACHE = 'controle-v6';
+const CACHE = 'controle-v7';
 const ARQUIVOS = [
   './',
   'index.html',
@@ -7,6 +7,8 @@ const ARQUIVOS = [
   'nuvem.js',
   'app.js',
   'manifest.webmanifest',
+  'icons/icone.svg',
+  'icons/marca.svg',
   'icons/icon-180.png',
   'icons/icon-192.png',
   'icons/icon-512.png',
