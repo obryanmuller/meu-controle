@@ -133,7 +133,14 @@
   const mesCurto = (m) => nomeMes(m).slice(0, 3).toLowerCase() + '/' + m.slice(2, 4);
   const mesAno = (m) => nomeMes(m).toLowerCase() + ' de ' + m.slice(0, 4);
   const mesDe = (d) => deIndice(d.getFullYear() * 12 + d.getMonth());
-  const mesAtual = () => mesDe(new Date());
+  const mesDoCalendario = () => mesDe(new Date());
+  // O mês do usuário vira no dia em que ele recebe: do dia D.conf.virada em diante já é o mês seguinte.
+  // Virada 1 segue o calendário.
+  function mesAtual() {
+    const m = mesDoCalendario(),
+      v = D.conf.virada;
+    return v > 1 && new Date().getDate() >= diaNoMes(v, m) ? somaMes(m, 1) : m;
+  }
   const diaNoMes = (dia, m) => Math.min(dia, new Date(+m.slice(0, 4), +m.slice(5), 0).getDate());
 
   // ── Dados ───────────────────────────────────────────────────
@@ -144,10 +151,11 @@
     dividas: {},
     metas: {},
     limites: {},
-    conf: { ciclo: 'salario', tema: '' },
+    conf: { ciclo: 'salario', tema: '', virada: 25 },
   });
   let D = vazio();
   let mes = mesAtual();
+  let ultimoAtual = mes; // pra saber se a tela estava no mês atual quando ele virou
   let cicloVisto = ''; // aba aberta em Contas, no celular
   let catAberta = ''; // categoria aberta no painel
   let verTodas = false; // em Cartões: compras uma a uma, em vez de por categoria
@@ -194,7 +202,7 @@
   // Traz os dados da versão antiga (Fluxo). A chave antiga não é apagada.
   function migrar(v) {
     const d = vazio(),
-      agora = mesAtual(),
+      agora = mesDoCalendario(),
       cent = (n) => Math.round((Number(n) || 0) * 100);
     const converte = (k) => {
       const [m, a] = k.split('-').map(Number);
@@ -424,6 +432,31 @@
   }
   const semVale = (linhas) => linhas.filter((x) => x.i.ciclo !== 'va');
 
+  // Gasto avulso: o que não se repete sozinho nos próximos meses. Reserva não entra
+  function avulsos(m) {
+    const itens = itensDoMes(m).filter(
+      (x) => ehGasto(x) && x.i.rep === 'unica' && x.i.ciclo !== 'va' && !destino(x.i),
+    );
+    const restos = soma(Object.keys(D.cartoes), (id) => fatura(id, m).resto);
+    return { total: soma(itens, (x) => x.v) + restos, vale: itens.length >= 5 || restos > 0 };
+  }
+
+  // Média de avulsos pra estimar o mês m: até 3 meses fechados, ou o mês em andamento se ainda não houver
+  function mediaAvulsos(m) {
+    const agora = mesAtual(),
+      fechados = [];
+    for (let n = 1; n <= 12 && fechados.length < 3; n++) {
+      const a = avulsos(somaMes(agora, -n));
+      if (a.vale) fechados.push(a.total);
+    }
+    const media = fechados.length ? Math.round(soma(fechados, (v) => v) / fechados.length) : 0;
+    const andamento = m > agora ? avulsos(agora) : { vale: false };
+    return andamento.vale ? Math.max(media, andamento.total) : media;
+  }
+
+  // Quanto da sobra ainda costuma ir embora em gasto avulso. Só do mês atual em diante
+  const aindaVai = (m) => (m < mesAtual() ? 0 : Math.max(0, mediaAvulsos(m) - avulsos(m).total));
+
   function porCategoria(m) {
     const t = {};
     const por = (c, v) => {
@@ -496,8 +529,9 @@
 
   // Em qual fatura cai uma compra feita hoje
   function faturaDeHoje(c) {
-    if (mes !== mesAtual()) return mes;
-    let m = mes;
+    // Só escolhe a fatura quando a tela está no mês de agora; em outro mês, vale o que está na tela
+    if (mes !== mesAtual() && mes !== mesDoCalendario()) return mes;
+    let m = c.fecha ? mesDoCalendario() : mesAtual();
     if (c.fecha) {
       if (new Date().getDate() >= diaNoMes(c.fecha, m)) m = somaMes(m, 1);
       if (c.vence && c.vence <= c.fecha) m = somaMes(m, 1);
@@ -901,12 +935,23 @@
         ?.focus({ preventScroll: true });
   }
 
+  // Estimativa não tem centavos: arredonda de 10 em 10 reais
+  const redondo = (c) => 'R$ ' + (Math.round(Math.abs(c) / 1000) * 10).toLocaleString('pt-BR');
+
   function telaPainel() {
     const todas = linhasDoMes(mes),
       linhas = semVale(todas),
       r = resumo(linhas),
       vale = resumo(todas.filter((x) => x.i.ciclo === 'va'));
-    destacar(r.sobra < 0 ? 'Falta dinheiro no mês' : 'Sobra no mês', Math.abs(r.sobra));
+    const vai = todas.length ? aindaVai(mes) : 0,
+      estimada = r.sobra - vai;
+    destacar(
+      r.sobra < 0 ? 'Falta dinheiro no mês' : 'Sobra no mês',
+      Math.abs(r.sobra),
+      vai
+        ? `${estimada < 0 ? 'Pode faltar' : 'Deve sobrar'} cerca de ${redondo(estimada)} com seus gastos de costume`
+        : '',
+    );
     $('entrou').textContent = brl(r.entrou);
     $('pago').textContent = brl(r.pago);
     $('falta').textContent = brl(r.falta);
@@ -945,7 +990,7 @@
     $('atras').hidden = !qtd;
     if (qtd) {
       $('atras').textContent =
-        `Ficou sem pagar: ${qtd} ${qtd === 1 ? 'conta' : 'contas'} de meses anteriores, ${brl(valor)}. Ver ${nomeMes(primeiro).toLowerCase()}`;
+        `Em aberto de meses anteriores: ${qtd} ${qtd === 1 ? 'conta' : 'contas'}, ${brl(valor)}. Ver ${nomeMes(primeiro).toLowerCase()}`;
       $('atras').dataset.mes = primeiro;
     }
     // Fora da nuvem os dados moram só neste aparelho: lembra de entrar ou copiar
@@ -1027,22 +1072,34 @@
     const meses = Array.from({ length: 12 }, (_, n) => {
       const m = somaMes(de, n),
         x = resumo(semVale(linhasDoMes(m)));
-      return { m, entrou: x.entrou, saiu: x.pago + x.falta, sobra: x.sobra };
+      const vai = x.entrou ? aindaVai(m) : 0;
+      return {
+        m,
+        entrou: x.entrou,
+        saiu: x.pago + x.falta,
+        sobra: x.sobra,
+        vai,
+        fim: vai ? '~' + curto(Math.round((x.sobra - vai) / 1000) * 1000) : curto(x.sobra),
+      };
     });
     const seis = meses.slice(0, 6),
       max = Math.max(1, ...seis.flatMap((x) => [x.entrou, x.saiu]));
     $('fluxo').innerHTML = seis
       .map(
         (x) =>
-          `<button data-mes="${x.m}" data-foco="m${x.m}" ${x.m === mes ? 'aria-current="true"' : ''} data-dica="${esc(`${nomeMes(x.m)} ${x.m.slice(0, 4)}\nEntradas ${brl(x.entrou)}\nSaídas ${brl(x.saiu)}\nSobra ${brl(x.sobra)}`)}" aria-label="${nomeMes(x.m)}, sobra ${brl(x.sobra)}"><div class="colunas"><i class="cor-entrada" style="height:${(x.entrou / max) * 94}%"></i><i class="cor-saida" style="height:${(x.saiu / max) * 94}%"></i></div><span>${nomeMes(x.m).slice(0, 3)}</span><small class="num">${curto(x.sobra)}</small></button>`,
+          `<button data-mes="${x.m}" data-foco="m${x.m}" ${x.m === mes ? 'aria-current="true"' : ''} data-dica="${esc(`${nomeMes(x.m)} ${x.m.slice(0, 4)}\nEntradas ${brl(x.entrou)}\nSaídas ${brl(x.saiu)}\nSobra ${brl(x.sobra)}${x.vai ? `\nCom os gastos de costume, cerca de ${x.sobra < x.vai ? '-' : ''}${redondo(x.sobra - x.vai)}` : ''}`)}" aria-label="${nomeMes(x.m)}, sobra ${brl(x.sobra)}"><div class="colunas"><i class="cor-entrada" style="height:${(x.entrou / max) * 94}%"></i><i class="cor-saida" style="height:${(x.saiu / max) * 94}%"></i></div><span>${nomeMes(x.m).slice(0, 3)}</span><small class="num">${x.fim}</small></button>`,
       )
       .join('');
+    const comum = Math.max(...meses.map((x) => (x.vai ? mediaAvulsos(x.m) : 0)));
+    $('nota-fluxo').textContent = comum
+      ? `O valor embaixo é a sobra. Com ~, já desconta cerca de ${redondo(comum)} por mês em gastos avulsos, que é o seu costume.`
+      : 'O valor embaixo de cada mês é a sobra. Os meses futuros contam só o que já está lançado.';
     $('tabela').innerHTML =
       '<tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Sobra</th></tr>' +
       meses
         .map(
           (x) =>
-            `<tr><td>${nomeMes(x.m).slice(0, 3)}/${x.m.slice(2, 4)}</td><td class="num">${curto(x.entrou)}</td><td class="num">${curto(x.saiu)}</td><td class="num">${curto(x.sobra)}</td></tr>`,
+            `<tr><td>${nomeMes(x.m).slice(0, 3)}/${x.m.slice(2, 4)}</td><td class="num">${curto(x.entrou)}</td><td class="num">${curto(x.saiu)}</td><td class="num">${x.fim}</td></tr>`,
         )
         .join('');
   }
@@ -1798,6 +1855,7 @@
   function abrirAjustes() {
     abrir('dlg-ajustes', null, () => {
       $('a-tema').value = D.conf.tema;
+      $('a-virada').value = D.conf.virada;
       $('a-dias').innerHTML = '';
       $('a-cx-dias').hidden = true;
     });
@@ -1805,6 +1863,13 @@
   }
   $('ajustes').onclick = abrirAjustes;
   aoSalvar('dlg-ajustes', () => $('dlg-ajustes').close());
+  $('a-virada').onchange = () => {
+    D.conf.virada = +$('a-virada').value;
+    gravar();
+    acompanharMes();
+    desenhar();
+    Nuvem.avisarMudanca();
+  };
   $('a-tema').onchange = () => {
     D.conf.tema = $('a-tema').value;
     gravar();
@@ -1813,7 +1878,7 @@
   };
   // No celular abre o menu de compartilhar; no PC baixa o arquivo
   async function fazerCopia() {
-    const nome = `meu-controle-${mesAtual()}-${String(new Date().getDate()).padStart(2, '0')}.json`;
+    const nome = `meu-controle-${mesDoCalendario()}-${String(new Date().getDate()).padStart(2, '0')}.json`;
     const arquivo = new File([JSON.stringify(D, null, 1)], nome, { type: 'application/json' });
     if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [arquivo] })) {
       try {
@@ -2064,6 +2129,7 @@
         $('desfazer').hidden = true;
         gravar();
         desenhar();
+        acompanharMes();
       },
       async primeiraVez(la) {
         const conta = (d) =>
@@ -2082,6 +2148,19 @@
       },
     });
   }
+
+  // Se a tela estava no mês atual e ele virou, vai junto. Com janela aberta, espera
+  function acompanharMes() {
+    if (document.querySelector('dialog[open]:not(#dlg-ajustes)')) return;
+    const agora = mesAtual();
+    if (agora === ultimoAtual) return;
+    if (mes === ultimoAtual) mes = agora;
+    ultimoAtual = agora;
+    desenhar();
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') acompanharMes();
+  });
 
   // ── Eventos ─────────────────────────────────────────────────
   document.querySelectorAll('[data-fechar]').forEach((b) => {
@@ -2291,8 +2370,14 @@
   $('i-ciclo').innerHTML = $('rciclo').innerHTML = opcoes(Object.entries(CICLOS));
   $('c-ciclo').innerHTML = $('g-ciclo').innerHTML = opcoes(semValeCiclos);
   $('m-mes').innerHTML = opcoes(MESES.map((n, i) => [String(i + 1).padStart(2, '0'), n]));
+  $('a-virada').innerHTML = opcoes(
+    [[1, 'Dia 1º, como no calendário']].concat(
+      Array.from({ length: 16 }, (_, i) => [16 + i, 'Dia ' + (16 + i)]),
+    ),
+  );
   $('q-vezes').innerHTML = opcoes(Array.from({ length: 24 }, (_, i) => [i + 1, i ? i + 1 + 'x' : 'À vista']));
   carregar();
+  mes = ultimoAtual = mesAtual();
   $('rciclo').value = D.conf.ciclo;
   desenhar();
 

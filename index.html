@@ -130,9 +130,7 @@
                 </div>
               </div>
               <div class="fluxo" id="fluxo"></div>
-              <p class="suave nota">
-                O valor embaixo de cada mês é a sobra. Os meses futuros contam só o que já está lançado.
-              </p>
+              <p class="suave nota" id="nota-fluxo"></p>
               <details>
                 <summary>Ver 12 meses em tabela</summary>
                 <table id="tabela"></table>
@@ -564,6 +562,10 @@
             <option value="dark">Escura</option>
           </select></label
         >
+        <label>Meu mês começa<select id="a-virada"></select></label>
+        <p class="suave" style="margin-top: -8px">
+          Desse dia em diante o app já abre e lança no mês seguinte.
+        </p>
         <div>
           <p><b>Nuvem</b></p>
           <p class="suave" id="a-nuvem"></p>
