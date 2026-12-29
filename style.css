@@ -1628,3 +1628,12 @@ textarea {
   font-size: 17px;
   font-weight: 600;
 }
+
+.meta .link {
+  display: block;
+  min-height: 44px;
+  margin-top: 4px;
+}
+.meta .suave + .suave {
+  margin-top: 4px;
+}

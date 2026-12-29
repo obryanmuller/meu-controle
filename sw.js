@@ -1,5 +1,5 @@
 // Ao adicionar ou renomear arquivos, atualize a lista e aumente a versão
-const CACHE = 'controle-v7';
+const CACHE = 'controle-v8';
 const ARQUIVOS = [
   './',
   'index.html',

@@ -92,7 +92,7 @@
     reserva: [
       'Reserva',
       'M12 4a8 8 0 100 16 8 8 0 000-16zM12 8v8M9 13l3 3 3-3',
-      'poupanca investimento cofre',
+      'reserva poupanca investimento cofre emergencia guardar',
     ],
     outros: ['Outros', 'M6 12h.01M12 12h.01M18 12h.01', ''],
   };
@@ -342,7 +342,13 @@
   // ── Regras do mês ───────────────────────────────────────────
   const parcelaEm = (i, m) => i.parcela + entreMeses(i.mes, m);
   const ultimoMes = (i) => somaMes(i.mes, i.total - i.parcela);
-  const categoria = (i) => (CATEGORIAS[i.cat] ? i.cat : 'outros');
+  function categoria(i) {
+    if (i.cat && i.cat !== 'outros' && CATEGORIAS[i.cat]) return i.cat;
+    // "Reserva" lançada sem categoria: todo mês, ou só com esse nome
+    const n = simples(i.nome).trim();
+    const ehReserva = i.tipo !== 'entrada' && !i.cartao && /^(reserva|poupanca)\b/.test(n);
+    return ehReserva && (i.rep !== 'unica' || !n.includes(' ')) ? 'reserva' : 'outros';
+  }
 
   function valeEm(i, m) {
     if (m < i.mes || (i.pula && i.pula[m]) || (i.fim && m > i.fim)) return false;
@@ -430,15 +436,28 @@
     return t;
   }
 
+  // Pra qual meta vai o dinheiro deste lançamento: o id dela, SOLTA (reserva sem meta) ou '' se não é reserva
+  const SOLTA = 'solta';
+  function destino(i) {
+    if (i.tipo === 'entrada' || i.cartao || (!i.meta && categoria(i) !== 'reserva')) return '';
+    return D.metas[i.meta] ? i.meta : SOLTA;
+  }
+  // Conta só o que foi marcado como pago, mês a mês
   const guardado = (id) =>
-    (D.metas[id].inicial || 0) +
+    (D.metas[id]?.inicial || 0) +
     soma(
-      Object.values(D.itens).filter((i) => i.meta === id),
+      Object.values(D.itens).filter((i) => destino(i) === id),
       (i) =>
         soma(
           Object.keys(i.pagos || {}).filter((m) => i.pagos[m] && valeEm(i, m)),
           (m) => valorEm(i, m),
         ),
+    );
+  const guardadoTotal = () => soma(Object.keys(D.metas).concat(SOLTA), guardado);
+  const faltaGuardar = (id) =>
+    soma(
+      itensDoMes(mes).filter((x) => destino(x.i) === id && !x.pago),
+      (x) => x.v,
     );
 
   function parcelasAbertas() {
@@ -956,8 +975,12 @@
       [
         'planos',
         'Guardado',
-        soma(metas, guardado),
-        metas.length ? `${metas.length} ${metas.length === 1 ? 'meta' : 'metas'}` : 'criar primeira meta',
+        guardadoTotal(),
+        metas.length
+          ? `${metas.length} ${metas.length === 1 ? 'meta' : 'metas'}`
+          : guardadoTotal()
+            ? 'na reserva'
+            : 'criar primeira meta',
       ],
     ];
     if (vale.entrou || vale.pago || vale.falta)
@@ -1192,31 +1215,42 @@
 
   function telaPlanos() {
     const metas = Object.entries(D.metas).sort((a, b) => a[1].ord - b[1].ord);
+    const temSolta = Object.values(D.itens).some((i) => destino(i) === SOLTA);
+    const espera = (id) =>
+      faltaGuardar(id)
+        ? `<p class="suave">Falta guardar ${brl(faltaGuardar(id))} em ${nomeMes(mes).toLowerCase()}. Entra quando você marcar como pago.</p>`
+        : '';
     destacar(
       'Guardado',
-      soma(metas, (m) => guardado(m[0])),
+      guardadoTotal(),
       metas.length
-        ? `em ${metas.length} ${metas.length === 1 ? 'meta' : 'metas'}`
-        : 'Crie uma meta pra começar',
+        ? `em ${metas.length} ${metas.length === 1 ? 'meta' : 'metas'}${temSolta ? ' e na reserva' : ''}`
+        : temSolta
+          ? 'na reserva'
+          : 'Crie uma meta pra começar',
     );
+    const reserva = !temSolta
+      ? ''
+      : `<div class="cartao meta"><div class="abrir">${icone('reserva')}<span class="desc">Reserva</span></div><p><span class="numero num">${brl(guardado(SOLTA))}</span></p>${espera(SOLTA)}<button class="contorno" data-guardar="${SOLTA}">Guardar dinheiro</button><button class="link" data-virar="1">Definir quanto quero juntar</button></div>`;
     $('metas').innerHTML =
-      metas
-        .map(([id, m]) => {
-          const v = guardado(id),
-            falta = m.alvo - v,
-            n = m.ate ? Math.max(1, entreMeses(mesAtual(), m.ate) + 1) : 0;
-          const texto = !m.alvo
-            ? 'Sem valor alvo'
-            : falta <= 0
-              ? 'Meta batida'
-              : !m.ate
-                ? 'Faltam ' + brl(falta)
-                : m.ate < mesAtual()
-                  ? 'O prazo era ' + mesAno(m.ate)
-                  : `Guarde ${brl(Math.ceil(falta / n))} por mês até ${mesAno(m.ate)}`;
-          return `<div class="cartao meta"><button class="abrir" data-meta="${esc(id)}" data-foco="g${esc(id)}">${icone('reserva')}<span class="desc">${esc(m.nome)}</span>${m.alvo ? `<span class="num suave">${Math.floor((v / m.alvo) * 100)}%</span>` : ''}</button><p><span class="numero num">${brl(v)}</span>${m.alvo ? ` <span class="suave num">de ${brl(m.alvo)}</span>` : ''}</p>${m.alvo ? barra(v, m.alvo) : ''}<p class="suave">${texto}</p><button class="contorno" data-guardar="${esc(id)}">Guardar dinheiro</button></div>`;
-        })
-        .join('') || '<p class="vazio">Uma boa primeira meta é a reserva de emergência.</p>';
+      reserva +
+        metas
+          .map(([id, m]) => {
+            const v = guardado(id),
+              falta = m.alvo - v,
+              n = m.ate ? Math.max(1, entreMeses(mesAtual(), m.ate) + 1) : 0;
+            const texto = !m.alvo
+              ? 'Sem valor alvo'
+              : falta <= 0
+                ? 'Meta batida'
+                : !m.ate
+                  ? 'Faltam ' + brl(falta)
+                  : m.ate < mesAtual()
+                    ? 'O prazo era ' + mesAno(m.ate)
+                    : `Guarde ${brl(Math.ceil(falta / n))} por mês até ${mesAno(m.ate)}`;
+            return `<div class="cartao meta"><button class="abrir" data-meta="${esc(id)}" data-foco="g${esc(id)}">${icone('reserva')}<span class="desc">${esc(m.nome)}</span>${m.alvo ? `<span class="num suave">${Math.floor((v / m.alvo) * 100)}%</span>` : ''}</button><p><span class="numero num">${brl(v)}</span>${m.alvo ? ` <span class="suave num">de ${brl(m.alvo)}</span>` : ''}</p>${m.alvo ? barra(v, m.alvo) : ''}<p class="suave">${texto}</p>${espera(id)}<button class="contorno" data-guardar="${esc(id)}">Guardar dinheiro</button></div>`;
+          })
+          .join('') || '<p class="vazio">Uma boa primeira meta é a reserva de emergência.</p>';
     const gasto = porCategoria(mes);
     $('limites').innerHTML =
       Object.entries(D.limites)
@@ -1298,6 +1332,8 @@
     $('cx-fatura').hidden = !noCartao || !novo;
     $('cx-cat').hidden = entrada;
     $('cx-venc').hidden = entrada || noCartao;
+    $('cx-meta').hidden =
+      entrada || noCartao || $('i-cat').value !== 'reserva' || !Object.keys(D.metas).length;
     $('cx-parcela').hidden = !parcelado;
     $('rot-valor').textContent = parcelado ? 'Valor da parcela (R$)' : 'Valor (R$)';
   }
@@ -1316,6 +1352,12 @@
       $('i-rep').disabled = !!i && mes !== i.mes;
       $('i-cat').value = i ? categoria(i) : 'outros';
       $('i-cat').dataset.mexeu = i ? '1' : '';
+      const metas = Object.keys(D.metas);
+      $('i-meta').innerHTML = opcoes(
+        metas.map((m) => [m, D.metas[m].nome]).concat([[SOLTA, 'Reserva, sem meta']]),
+      );
+      $('i-meta').value =
+        i && D.metas[i.meta] ? i.meta : metas.length === 1 && i?.meta !== SOLTA ? metas[0] : SOLTA;
       if (i) {
         $('i-valor').value = paraCampo(valorEm(i, mes));
         $('i-nome').value = i.nome;
@@ -1351,9 +1393,11 @@
   };
   $('i-cat').onchange = () => {
     $('i-cat').dataset.mexeu = '1';
+    ajustarItem();
   };
   $('i-nome').oninput = () => {
     if (!$('i-cat').dataset.mexeu) $('i-cat').value = adivinhar($('i-nome').value);
+    ajustarItem();
   };
 
   aoSalvar('dlg-item', () => {
@@ -1381,8 +1425,9 @@
         i.so = antes(i.so);
       }
       Object.assign(i, { nome, tipo, rep, ciclo: cartao ? D.cartoes[cartao].ciclo : $('i-ciclo').value });
-      ['cat', 'venc', 'cartao', 'parcela', 'total'].forEach((c) => delete i[c]);
+      ['cat', 'venc', 'cartao', 'parcela', 'total', 'meta'].forEach((c) => delete i[c]);
       if (tipo !== 'entrada') i.cat = $('i-cat').value;
+      if (i.cat === 'reserva' && !cartao) i.meta = $('i-meta').value;
       if (cartao) i.cartao = cartao;
       else if (venc && tipo !== 'entrada') i.venc = venc;
       if (rep === 'parcela') {
@@ -1514,11 +1559,14 @@
     });
   };
 
-  function abrirMeta(id) {
+  let virarMeta = false; // a meta nova recebe o que está na reserva sem meta
+  function abrirMeta(id, virar = false) {
+    virarMeta = virar;
     const m = D.metas[id];
     abrir('dlg-meta', id, () => {
       $('t-meta').textContent = m ? 'Editar meta' : 'Nova meta';
       $('m-apagar').hidden = !m;
+      if (virar) $('m-nome').value = 'Reserva';
       $('m-mes').value = m && m.ate ? m.ate.slice(5) : '12';
       if (m) {
         $('m-nome').value = m.nome;
@@ -1538,17 +1586,19 @@
     if (!nome) return falha('dlg-meta', 'Dê um nome pra meta.');
     if (!(alvo >= 0 && inicial >= 0)) return falha('dlg-meta', VALOR_RUIM);
     concluir('dlg-meta', 'Meta salva.', () => {
+      const soltos = virarMeta ? Object.values(D.itens).filter((i) => destino(i) === SOLTA) : [];
       D.metas[id] = Object.assign({ ord: Date.now() }, D.metas[id], {
         nome,
         alvo,
         inicial,
         ate: ano ? ano + '-' + $('m-mes').value : '',
       });
+      soltos.forEach((i) => (i.meta = id));
     });
   });
   $('m-apagar').onclick = () => {
     const id = editando;
-    concluir('dlg-meta', 'Meta apagada. O que foi guardado continua nas contas.', () => {
+    concluir('dlg-meta', 'Meta apagada. O que foi guardado continua na reserva.', () => {
       delete D.metas[id];
     });
   };
@@ -1562,7 +1612,7 @@
         mes,
         tipo: 'saida',
         ciclo: $('g-ciclo').value,
-        nome: 'Guardado: ' + D.metas[id].nome,
+        nome: id === SOLTA ? 'Reserva' : 'Guardado: ' + D.metas[id].nome,
         rep: 'unica',
         cat: 'reserva',
         meta: id,
@@ -2141,7 +2191,19 @@
       const alvo = () => (d.fat ? D.cartoes[d.pagar] : D.itens[d.pagar]),
         campo = d.fat ? 'pagas' : 'pagos',
         era = alvo()[campo]?.[mes];
-      mudar(era ? 'Voltou pra não pago.' : 'Marcado como pago.', () => {
+      const guarda = !d.fat && !!destino(alvo()),
+        valor = guarda ? brl(valorEm(alvo(), mes)) : '';
+      const aviso = guarda
+        ? era
+          ? `${valor} saiu da reserva.`
+          : `${valor} foi pra reserva.`
+        : era
+          ? 'Voltou pra não pago.'
+          : 'Marcado como pago.';
+      mudar(aviso, () => {
+        // Só existe uma meta e ninguém escolheu outra coisa: o dinheiro vai pra ela
+        const metas = Object.keys(D.metas);
+        if (guarda && !era && !alvo().meta && metas.length === 1) alvo().meta = metas[0];
         const p = Object.assign({}, alvo()[campo]);
         if (era) delete p[mes];
         else p[mes] = true;
@@ -2160,10 +2222,12 @@
     else if (d.total) abrirFatura(d.total);
     else if (d.divida) abrirDivida(d.divida);
     else if (d.abater) abrirDivida(null, d.abater);
+    else if (d.virar) abrirMeta(null, true);
     else if (d.meta) abrirMeta(d.meta);
     else if (d.guardar)
       abrir('dlg-guardar', d.guardar, () => {
-        $('t-guardar').textContent = 'Guardar para ' + D.metas[d.guardar].nome;
+        $('t-guardar').textContent =
+          d.guardar === SOLTA ? 'Guardar na reserva' : 'Guardar para ' + D.metas[d.guardar].nome;
         $('g-ciclo').value = D.conf.ciclo === 'va' ? 'salario' : D.conf.ciclo;
       });
     else if (d.limite) abrirLimite(d.limite);
